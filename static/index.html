@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de Promoções</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--txt:#14161a;--sub:#5d6470;--line:#e3e6eb;--acc:#3b5bdb;--acc-bg:#e8edff;--ok:#1f8a4c;--ok-bg:#e3f5ea;--warn:#a35a00;--warn-bg:#fdf0dc;--err:#c92a2a;--err-bg:#fde8e8}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b21;--txt:#e9ebef;--sub:#9aa1ad;--line:#2a2f38;--acc:#8ea2ff;--acc-bg:#232a45;--ok:#5fd394;--ok-bg:#16301f;--warn:#f0a548;--warn-bg:#3a2a12;--err:#ff8787;--err-bg:#3d1c1c}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 20px}
+.topo{display:flex;gap:12px;align-items:center;max-width:1280px;margin:0 auto}
+h1{font-size:18px;margin:0;white-space:nowrap}
+#q{flex:1;min-width:0;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--txt);font-size:15px}
+button,select,input{font:inherit;color:inherit}
+.btn{padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+.filtros{max-width:1280px;margin:10px auto 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:13px}
+.chip.on{background:var(--acc-bg);border-color:var(--acc);color:var(--acc);font-weight:600}
+.chip small{color:var(--sub);margin-left:3px}
+.filtros select,.filtros input{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:13px}
+.filtros input{width:90px}
+.filtros input[type=checkbox]{width:auto;margin:0}
+main{max-width:1280px;margin:0 auto;padding:16px 20px 80px}
+#info{color:var(--sub);font-size:13px;margin-bottom:12px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.card .img{aspect-ratio:16/10;background:#fff center/contain no-repeat;border-bottom:1px solid var(--line)}
+.card .img.vazio{aspect-ratio:16/5;background:var(--acc-bg);display:grid;place-items:center;color:var(--acc);font-size:13px}
+.card .c{padding:12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.tags{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
+.tag{padding:2px 8px;border-radius:6px;background:var(--bg);color:var(--sub)}
+.tag.min{background:var(--ok-bg);color:var(--ok);font-weight:600}
+.titulo{font-size:14px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.preco{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.preco s{font-size:13px;color:var(--sub);font-weight:400;margin-left:6px}
+.preco small{font-size:12px;font-weight:500;color:var(--sub);margin-left:4px}
+.cupom{font-size:12px;border:1px dashed var(--warn);color:var(--warn);border-radius:6px;padding:3px 8px;cursor:pointer;align-self:flex-start;background:none}
+.meta{font-size:12px;color:var(--sub);margin-top:auto}
+.acoes{display:flex;gap:6px;padding:0 12px 12px}
+.acoes .btn{flex:1;padding:7px;font-size:13px;text-align:center;text-decoration:none;color:inherit}
+.acoes a.btn{background:var(--acc);color:#fff;border-color:var(--acc)}
+#vazio{text-align:center;color:var(--sub);padding:60px 0;display:none}
+/* modal / gaveta */
+.fundo{position:fixed;inset:0;background:#0007;display:none;z-index:10}
+.painel{position:fixed;background:var(--card);border:1px solid var(--line);z-index:11;display:none;padding:18px;overflow:auto}
+#modal{left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,94vw);max-height:88vh;border-radius:16px}
+#gaveta{right:0;top:0;bottom:0;width:min(420px,100vw);border-radius:16px 0 0 16px}
+.painel h2{font-size:16px;margin:0 0 4px}
+.fechar{float:right}
+.painel a{color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+svg text{fill:var(--sub);font-size:11px}
+.pc-item{display:flex;gap:8px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.pc-item .cat{font-size:11px;color:var(--sub)}
+.pc-item .v{margin-left:auto;font-weight:600;white-space:nowrap}
+.pc-total{font-size:20px;font-weight:700;margin-top:14px;display:flex;justify-content:space-between}
+.faltam{font-size:12px;color:var(--sub);margin-top:8px}
+#btnpc .q{background:var(--acc);color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:12px}
+/* abas + seção hardware */
+.abas{max-width:1280px;margin:12px auto 0;display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.aba{padding:8px 14px;border:0;background:none;cursor:pointer;font-weight:600;color:var(--sub);border-bottom:2px solid transparent;margin-bottom:-1px}
+.aba.on{color:var(--acc);border-bottom-color:var(--acc)}
+.aba .q{font-size:11px;background:var(--ok);color:#fff;border-radius:999px;padding:1px 6px;margin-left:4px}
+.secao{margin-bottom:26px}
+.secao-topo{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.secao-topo h2{font-size:17px;margin:0}
+.secao-topo .meta{margin:0}
+.secao-topo .ver{margin-left:auto;font-size:13px;color:var(--acc);background:none;border:0;cursor:pointer}
+.linha{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,260px);gap:14px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity}
+.linha .card{scroll-snap-align:start}
+.tag.novo{background:var(--acc);color:#fff;font-weight:600}
+.card.e-novo{border-color:var(--acc)}
+#btnalerta.on{background:var(--acc-bg);border-color:var(--acc);color:var(--acc)}
+.al-linha{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.al-linha input[type=number]{width:110px;margin-left:auto;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.al-linha input[type=text]{flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.specs{display:flex;gap:4px;flex-wrap:wrap}
+.spec{font-size:11px;padding:1px 6px;border-radius:5px;border:1px solid var(--line);color:var(--sub)}
+.tag.c-erro{background:var(--err-bg);color:var(--err);font-weight:600}
+.tag.c-aviso{background:var(--warn-bg);color:var(--warn);font-weight:600}
+.tag.c-ok{background:var(--ok-bg);color:var(--ok);font-weight:600}
+.card.c-erro{opacity:.6}
+.compat{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.compat h3{font-size:14px;margin:0 0 8px}
+.cmsg{display:flex;gap:8px;font-size:13px;padding:5px 0;line-height:1.35}
+.cmsg.erro{color:var(--err)}
+.cmsg.ok,.cmsg.info{color:var(--sub)}
+.pc-item.erro{border-left:3px solid var(--err);padding-left:8px}
+.pc-item.aviso{border-left:3px solid var(--warn);padding-left:8px}
+.filtros label{font-size:13px;display:flex;gap:6px;align-items:center;cursor:pointer}
+@media (max-width:640px){h1{display:none}header{padding:10px 16px}main{padding:12px 16px 80px}.topo .btn .rot{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="topo">
+    <h1>📡 Radar de Promoções</h1>
+    <input id="q" type="search" placeholder="Buscar: rtx 5060, ryzen 7, ssd 1tb, ddr5..." autofocus>
+    <button class="btn" id="btnalerta" title="Alertas de hardware">🔔<span class="rot"> Alertas</span></button>
+    <button class="btn" id="btnpc">🖥️<span class="rot"> Meu PC</span> <span class="q" id="qtd">0</span></button>
+  </div>
+  <div class="abas">
+    <button class="aba on" data-aba="hardware">🧩 Hardware <span class="q" id="qnovos" hidden></span></button>
+    <button class="aba" data-aba="tudo">Todas as ofertas</button>
+  </div>
+  <div class="filtros" id="chips" hidden></div>
+  <div class="filtros">
+    <select id="loja"><option value="">Todas as lojas</option></select>
+    <select id="canal"><option value="">Todos os canais</option></select>
+    <input id="min" type="number" placeholder="R$ mín" min="0">
+    <input id="max" type="number" placeholder="R$ máx" min="0">
+    <select id="dias">
+      <option value="1">Últimas 24h</option><option value="3">Últimos 3 dias</option>
+      <option value="7" selected>Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="">Tudo</option>
+    </select>
+    <label title="Esconde peças que não encaixam com o que está no Meu PC"><input type="checkbox" id="socompat"> Só compatíveis com Meu PC</label>
+    <select id="ordem"><option value="">Mais recentes</option><option value="preco">Menor preço</option><option value="desconto">Maior desconto</option></select>
+  </div>
+</header>
+<main>
+  <div id="info"></div>
+  <div id="hw"></div>
+  <div class="grade" id="grade" hidden></div>
+  <div id="vazio">Nenhuma oferta encontrada com esses filtros.<br>Tente ampliar o período ou rodar o coletor de novo.</div>
+</main>
+
+<div class="fundo" id="fundo"></div>
+<div class="painel" id="modal"></div>
+<div class="painel" id="gaveta"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const brl = v => v == null ? '—' : v.toLocaleString('pt-BR', {style:'currency', currency:'BRL', maximumFractionDigits: v % 1 ? 2 : 0});
+const esc = s => (s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const FORMA = {pix:'no PIX', avista:'à vista', parcelado:'parcelado'};
+const PC_CATS = ['Processador','Kit CPU + placa','Placa-mãe','Memória RAM','Placa de vídeo','SSD / HD','Fonte','Gabinete','Cooler','Monitor'];
+let estado = {categoria:''}, cache = [];
+
+function quando(iso){
+  const min = (Date.now() - new Date(iso)) / 60000;
+  if (min < 60) return `há ${Math.max(1, Math.round(min))} min`;
+  if (min < 1440) return `há ${Math.round(min/60)} h`;
+  return new Date(iso).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + ' ' +
+         new Date(iso).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+}
+
+async function carregarFiltros(){
+  const f = await (await fetch('/api/filtros')).json();
+  const chips = [{v:'', n:f.categoria.reduce((a,c)=>a+c.n,0)}, ...f.categoria];
+  $('#chips').innerHTML = chips.map(c =>
+    `<button class="chip ${c.v===estado.categoria?'on':''}" data-cat="${esc(c.v)}">${esc(c.v||'Tudo')}<small>${c.n}</small></button>`).join('');
+  for (const k of ['loja','canal']) {
+    const sel = $('#'+k), atual = sel.value;
+    sel.innerHTML = sel.options[0].outerHTML + f[k].map(o => `<option value="${esc(o.v)}">${esc(o.v)} (${o.n})</option>`).join('');
+    sel.value = atual;
+  }
+  if (f.ultima_oferta) $('#info').dataset.ultima = f.ultima_oferta;
+  if (f.hardware) HW = f.hardware;
+  if (!marcoAlerta) marcoAlerta = f.ultima_oferta || new Date().toISOString();
+}
+
+/* "novo" = chegou depois da sua última visita ao site */
+const lerLS = (k, padrao) => { try { return JSON.parse(localStorage.getItem(k)) ?? padrao; } catch { return padrao; } };
+const gravarLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const VISITA_ANTERIOR = lerLS('ultimaVisita', null);
+document.addEventListener('visibilitychange', () => document.hidden && gravarLS('ultimaVisita', new Date().toISOString()));
+addEventListener('pagehide', () => gravarLS('ultimaVisita', new Date().toISOString()));
+const ehNovo = o => VISITA_ANTERIOR && new Date(o.data) > new Date(VISITA_ANTERIOR);
+
+const ICONE = {'Placa de vídeo':'🎮','Processador':'🧠','Kit CPU + placa':'📦','Placa-mãe':'🔌','Memória RAM':'💾',
+               'SSD / HD':'🗄️','Fonte':'⚡','Gabinete':'🧱','Cooler':'❄️'};
+let modo = lerLS('aba', 'hardware'), HW = Object.keys(ICONE);
+
+function mudarAba(nova, categoria=''){
+  modo = nova; gravarLS('aba', nova);
+  document.querySelectorAll('.aba').forEach(a => a.classList.toggle('on', a.dataset.aba === nova));
+  $('#chips').hidden = nova !== 'tudo'; $('#grade').hidden = nova !== 'tudo'; $('#hw').hidden = nova !== 'hardware';
+  estado.categoria = categoria;
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.cat === categoria));
+  buscar(); scrollTo(0, 0);
+}
+
+async function buscar(){
+  const p = new URLSearchParams({q:$('#q').value, categoria: modo==='tudo' ? estado.categoria : '', loja:$('#loja').value, canal:$('#canal').value,
+    min:$('#min').value, max:$('#max').value, dias:$('#dias').value, ordem:$('#ordem').value});
+  if (modo === 'hardware') { p.set('grupo', 'hardware'); p.set('limite', '500'); }
+  const pc = lerPC();
+  if (pc.length) { p.set('pc', JSON.stringify(pc.map(x => ({titulo:x.titulo, categoria:x.categoria})))); if ($('#socompat').checked) p.set('so_compat', '1'); }
+  for (const [k,v] of [...p]) if (!v) p.delete(k);
+  cache = await (await fetch('/api/ofertas?' + p)).json();
+  const ult = $('#info').dataset.ultima, novos = cache.filter(ehNovo).length;
+  $('#info').textContent = `${cache.length} ofertas` + (novos ? ` · ${novos} novas desde sua última visita` : '') + (ult ? ` · última coletada ${quando(ult)}` : '');
+  if (modo === 'hardware') { $('#qnovos').hidden = !novos; $('#qnovos').textContent = novos; }
+  $('#vazio').style.display = cache.length ? 'none' : 'block';
+  if (modo === 'hardware') return renderHardware();
+  $('#grade').innerHTML = cache.map(cartao).join('');
+}
+
+function renderHardware(){
+  $('#hw').innerHTML = HW.map(cat => {
+    const itens = cache.map((o,i)=>[o,i]).filter(([o]) => o.categoria === cat);
+    if (!itens.length) return '';
+    const novos = itens.filter(([o]) => ehNovo(o)).length;
+    const menor = Math.min(...itens.map(([o]) => o.preco));
+    return `<section class="secao">
+      <div class="secao-topo"><h2>${ICONE[cat]} ${esc(cat)}</h2>
+        <span class="meta">${itens.length} oferta${itens.length>1?'s':''} · a partir de ${brl(menor)}${novos?` · <b style="color:var(--acc)">${novos} nova${novos>1?'s':''}</b>`:''}</span>
+        <button class="ver" data-ver="${esc(cat)}">ver todas →</button></div>
+      <div class="linha">${itens.slice(0, 12).map(([o,i]) => cartao(o,i)).join('')}</div></section>`;
+  }).join('');
+}
+
+function cartao(o, i){
+    const menor = o.vezes > 1 && o.preco <= o.menor_historico, novo = ehNovo(o);
+    const COMPAT = {erro:'❌ não encaixa no seu PC', aviso:'⚠️ confira compatibilidade', ok:'✅ compatível'};
+    return `<div class="card${novo?' e-novo':''}${o.compat==='erro'?' c-erro':''}">
+      ${o.imagem ? `<div class="img" style="background-image:url('${esc(o.imagem)}')"></div>` : `<div class="img vazio">${esc(o.categoria)}</div>`}
+      <div class="c">
+        <div class="tags">${novo?'<span class="tag novo">NOVO</span>':''}<span class="tag">${esc(o.categoria)}</span>${o.loja?`<span class="tag">${esc(o.loja)}</span>`:''}${menor?'<span class="tag min">↓ menor preço visto</span>':''}${o.compat?`<span class="tag c-${o.compat}">${COMPAT[o.compat]}</span>`:''}</div>
+        ${o.specs?.length ? `<div class="specs">${o.specs.map(s=>`<span class="spec">${esc(s)}</span>`).join('')}</div>` : ''}
+        <div class="titulo" title="${esc(o.titulo)}">${esc(o.titulo)}</div>
+        <div class="preco">${brl(o.preco)}${o.forma_pagamento?`<small>${FORMA[o.forma_pagamento]}</small>`:''}${o.preco_antigo?`<s>${brl(o.preco_antigo)}</s>`:''}</div>
+        ${o.cupom ? `<button class="cupom" data-cupom="${esc(o.cupom)}" title="Copiar cupom">🏷️ ${esc(o.cupom)}</button>` : ''}
+        <div class="meta">@${esc(o.canal)} · ${quando(o.data)}</div>
+      </div>
+      <div class="acoes">
+        ${o.link?`<a class="btn" href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">Ver oferta</a>`:''}
+        <button class="btn" data-hist="${i}">📈 ${o.vezes>1?o.vezes+'×':'Histórico'}</button>
+        <button class="btn" data-pc="${i}" title="Adicionar ao Meu PC">+ PC</button>
+      </div></div>`;
+}
+
+/* ---------- alertas de hardware (notificação do navegador) ---------- */
+let alertas = lerLS('alertas', {ativo:false, cats:Object.fromEntries(HW.map(c => [c, {on:true, max:''}])), palavras:''});
+let marcoAlerta = null;   // data da última oferta já avisada
+function painelAlertas(){
+  const perm = 'Notification' in window ? Notification.permission : 'indisponível';
+  $('#modal').innerHTML = `<button class="btn fechar">✕</button><h2>🔔 Alertas de hardware</h2>
+    <p class="meta">Quando o coletor trouxer uma oferta nova destas categorias, o navegador mostra uma notificação.
+      Funciona enquanto esta aba estiver aberta (pode ficar minimizada).</p>
+    ${HW.map(c => `<label class="al-linha"><input type="checkbox" data-alcat="${esc(c)}" ${alertas.cats[c]?.on?'checked':''}> ${ICONE[c]} ${esc(c)}
+      <input type="number" min="0" placeholder="preço máx. R$" data-almax="${esc(c)}" value="${esc(String(alertas.cats[c]?.max ?? ''))}"></label>`).join('')}
+    <div class="al-linha">Só se tiver:<input type="text" id="alpal" placeholder="ex.: 5060, ddr5, 5700x (vazio = qualquer)" value="${esc(alertas.palavras)}"></div>
+    <div style="display:flex;gap:8px;margin-top:14px;align-items:center">
+      <button class="btn pri" id="alsalvar">${alertas.ativo ? 'Salvar' : 'Ativar alertas'}</button>
+      ${alertas.ativo ? '<button class="btn" id="aldesl">Desativar</button>' : ''}
+      <button class="btn" id="alteste">Testar</button>
+      <span class="meta" style="margin:0 0 0 auto">Permissão: ${perm === 'granted' ? 'liberada ✓' : perm === 'denied' ? 'bloqueada (libere no cadeado da barra de endereço)' : perm}</span>
+    </div>`;
+  abrir('#modal');
+}
+function lerPainel(){
+  for (const c of HW) alertas.cats[c] = {on: document.querySelector(`[data-alcat="${CSS.escape(c)}"]`).checked,
+                                         max: document.querySelector(`[data-almax="${CSS.escape(c)}"]`).value};
+  alertas.palavras = $('#alpal').value.trim();
+}
+async function salvarAlertas(ativar){
+  lerPainel();
+  if (ativar && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+  alertas.ativo = ativar && Notification.permission === 'granted';
+  gravarLS('alertas', alertas); $('#btnalerta').classList.toggle('on', alertas.ativo);
+  painelAlertas();
+}
+function passaFiltro(o){
+  const c = alertas.cats[o.categoria]; if (!c?.on) return false;
+  if (c.max && o.preco > +c.max) return false;
+  const pal = alertas.palavras.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+  const t = (o.titulo || '').toLowerCase();
+  return !pal.length || pal.some(p => t.includes(p));
+}
+function notificar(o){
+  const n = new Notification(`${ICONE[o.categoria]||'🧩'} ${brl(o.preco)} · ${o.categoria}`, {
+    body: `${o.titulo}${o.cupom ? `\nCupom: ${o.cupom}` : ''}\n${o.loja || ''} · @${o.canal}`,
+    icon: o.imagem || undefined, tag: `${o.canal}/${o.msg_id}`});
+  n.onclick = () => { if (o.link) open(o.link, '_blank', 'noopener'); n.close(); };
+}
+async function checarAlertas(){
+  if (!alertas.ativo || Notification.permission !== 'granted' || !marcoAlerta) return;
+  const novos = await (await fetch('/api/ofertas?grupo=hardware&limite=200&desde=' + encodeURIComponent(marcoAlerta))).json();
+  if (!novos.length) return;
+  marcoAlerta = novos.reduce((m,o) => o.data > m ? o.data : m, marcoAlerta);
+  const bons = novos.filter(passaFiltro);
+  bons.slice(0, 5).forEach(notificar);
+  if (bons.length > 5) new Notification(`🧩 +${bons.length - 5} ofertas de hardware`, {body:'Abra o Radar para ver todas.'});
+  if (bons.length) buscar();
+}
+
+/* ---------- histórico ---------- */
+function abrir(id){ $('#fundo').style.display = 'block'; $(id).style.display = 'block'; }
+function fechar(){ for (const id of ['#fundo','#modal','#gaveta']) $(id).style.display = 'none'; }
+async function historico(o){
+  const h = await (await fetch('/api/historico?chave=' + encodeURIComponent(o.chave))).json();
+  const W=620, H=200, P=40, ps=h.map(x=>x.preco), lo=Math.min(...ps), hi=Math.max(...ps);
+  const t0=new Date(h[0].data)*1, t1=Math.max(new Date(h.at(-1).data)*1, t0+1);
+  const X=d=>P+(new Date(d)-t0)/(t1-t0)*(W-2*P), Y=v=>hi===lo?H/2:H-P/1.5-(v-lo)/(hi-lo)*(H-P*1.5);
+  const pts=h.map(x=>`${X(x.data).toFixed(1)},${Y(x.preco).toFixed(1)}`).join(' ');
+  const grafico = h.length < 2 ? '<p class="meta">Só apareceu uma vez até agora. O gráfico aparece quando o produto for postado de novo.</p>' :
+   `<svg viewBox="0 0 ${W} ${H}" width="100%"><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2"/>
+     ${h.map(x=>`<circle cx="${X(x.data)}" cy="${Y(x.preco)}" r="3.5" fill="var(--acc)"><title>${brl(x.preco)} · ${quando(x.data)}</title></circle>`).join('')}
+     <text x="4" y="${Y(hi)+4}">${brl(hi)}</text><text x="4" y="${Y(lo)+4}">${brl(lo)}</text></svg>`;
+  $('#modal').innerHTML = `<button class="btn fechar">✕</button><h2>Histórico de preço</h2>
+    <div class="meta">${esc(o.titulo)}</div>${grafico}
+    <table><tr><th>Quando</th><th>Loja</th><th>Canal</th><th>Cupom</th><th class="n">Preço</th></tr>
+    ${h.slice().reverse().map(x=>`<tr><td>${quando(x.data)}</td><td>${esc(x.loja||'—')}</td><td>@${esc(x.canal)}</td><td>${esc(x.cupom||'')}</td><td class="n">${x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${brl(x.preco)}</a>`:brl(x.preco)}</td></tr>`).join('')}</table>`;
+  abrir('#modal');
+}
+
+/* ---------- Meu PC (guardado no navegador) ---------- */
+const lerPC = () => { try { return JSON.parse(localStorage.getItem('meuPC') || '[]'); } catch { return []; } };
+const gravarPC = l => { try { localStorage.setItem('meuPC', JSON.stringify(l)); } catch {} ; $('#qtd').textContent = l.length; };
+function addPC(o){ const l = lerPC(); l.push({titulo:o.titulo, preco:o.preco, categoria:o.categoria, link:o.link, loja:o.loja, cupom:o.cupom}); gravarPC(l); mostrarPC(false); buscar(); }
+async function mostrarPC(abre=true){
+  const l = lerPC(); gravarPC(l);
+  if (!abre && $('#gaveta').style.display !== 'block') return;
+  l.sort((a,b)=>PC_CATS.indexOf(a.categoria)-PC_CATS.indexOf(b.categoria));
+  let cp = {resultado:[], specs:[]};
+  try { cp = await (await fetch('/api/compat', {method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({itens: l.map(x => ({titulo:x.titulo, categoria:x.categoria}))})})).json(); } catch {}
+  const pior = i => cp.resultado.some(r => r.nivel==='erro' && r.itens.includes(i)) ? 'erro'
+                  : cp.resultado.some(r => r.nivel==='aviso' && r.itens.includes(i)) ? 'aviso' : '';
+  const ICO = {erro:'❌', aviso:'⚠️', info:'ℹ️', ok:'✅'}, ORD = {erro:0, aviso:1, info:2, ok:3};
+  const res = cp.resultado.slice().sort((a,b) => ORD[a.nivel]-ORD[b.nivel]);
+  const nErr = res.filter(r=>r.nivel==='erro').length, nAv = res.filter(r=>r.nivel==='aviso').length;
+  const compatHTML = l.length < 2 && !res.length ? '' : `<div class="compat"><h3>Compatibilidade ${nErr ? `· ❌ ${nErr} problema${nErr>1?'s':''}` : nAv ? `· ⚠️ ${nAv} ponto${nAv>1?'s':''} de atenção` : '· ✅ tudo certo até aqui'}</h3>
+    ${res.map(r => `<div class="cmsg ${r.nivel}"><span>${ICO[r.nivel]}</span><span>${esc(r.msg)}</span></div>`).join('')}
+    <p class="faltam">Verificação automática pelo título dos anúncios. É uma ajuda, não garantia: confira as especificações antes de comprar.</p></div>`;
+  const tem = new Set(l.map(x=>x.categoria));
+  if (tem.has('Kit CPU + placa')) { tem.add('Processador'); tem.add('Placa-mãe'); }
+  const faltam = ['Processador','Placa-mãe','Memória RAM','Placa de vídeo','SSD / HD','Fonte','Gabinete'].filter(c=>!tem.has(c));
+  $('#gaveta').innerHTML = `<button class="btn fechar">✕</button><h2>🖥️ Meu PC</h2>
+    ${l.length ? l.map((x,i)=>`<div class="pc-item ${pior(i)}"><div><div class="cat">${esc(x.categoria)}${x.loja?' · '+esc(x.loja):''}${x.cupom?' · cupom '+esc(x.cupom):''}</div>
+      ${x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${esc(x.titulo)}</a>`:esc(x.titulo)}
+      ${cp.specs[i]?.length ? `<div class="specs" style="margin-top:4px">${cp.specs[i].map(s=>`<span class="spec">${esc(s)}</span>`).join('')}</div>` : ''}</div>
+      <div class="v">${brl(x.preco)}</div><button class="btn" data-rm="${i}" style="padding:2px 8px">✕</button></div>`).join('')
+      : '<p class="meta">Clique em “+ PC” nas ofertas para montar seu computador aqui.</p>'}
+    <div class="pc-total"><span>Total</span><span>${brl(l.reduce((a,x)=>a+(x.preco||0),0))}</span></div>
+    ${faltam.length ? `<div class="faltam">Ainda falta: ${faltam.join(', ')}</div>` : '<div class="faltam">✅ Todas as peças principais escolhidas.</div>'}
+    ${compatHTML}
+    <p class="faltam">Confira sempre o preço no link antes de comprar. Ofertas expiram rápido.</p>`;
+  window._pcOrdenado = l; abrir('#gaveta');
+}
+
+/* ---------- eventos ---------- */
+let t; const debounce = () => { clearTimeout(t); t = setTimeout(buscar, 250); };
+$('#q').addEventListener('input', debounce);
+for (const id of ['#loja','#canal','#dias','#ordem','#socompat']) $(id).addEventListener('change', buscar);
+for (const id of ['#min','#max']) $(id).addEventListener('input', debounce);
+$('#btnpc').onclick = () => mostrarPC(true);
+$('#fundo').onclick = fechar;
+document.addEventListener('keydown', e => e.key === 'Escape' && fechar());
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.cat !== undefined) { estado.categoria = b.dataset.cat; document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on', c===b)); buscar(); }
+  else if (b.dataset.hist) historico(cache[b.dataset.hist]);
+  else if (b.dataset.pc) { addPC(cache[b.dataset.pc]); b.textContent = '✓'; setTimeout(()=>b.textContent='+ PC', 1200); }
+  else if (b.dataset.rm) { const l = window._pcOrdenado; l.splice(+b.dataset.rm, 1); gravarPC(l); mostrarPC(true); buscar(); }
+  else if (b.dataset.cupom) { navigator.clipboard?.writeText(b.dataset.cupom); b.textContent = '✓ copiado'; setTimeout(()=>b.textContent='🏷️ '+b.dataset.cupom, 1200); }
+  else if (b.dataset.aba) mudarAba(b.dataset.aba);
+  else if (b.dataset.ver) mudarAba('tudo', b.dataset.ver);
+  else if (b.id === 'btnalerta') painelAlertas();
+  else if (b.id === 'alsalvar') salvarAlertas(true);
+  else if (b.id === 'aldesl') salvarAlertas(false);
+  else if (b.id === 'alteste') {
+    if (Notification.permission !== 'granted') return salvarAlertas(true);
+    const ex = cache.find(o => HW.includes(o.categoria));
+    notificar(ex || {categoria:'Placa de vídeo', preco:1999, titulo:'Exemplo de alerta', canal:'teste'});
+  }
+  else if (b.classList.contains('fechar')) fechar();
+});
+gravarPC(lerPC());
+$('#btnalerta').classList.toggle('on', alertas.ativo);
+carregarFiltros().then(() => mudarAba(modo));
+setInterval(() => carregarFiltros().then(buscar), 5 * 60 * 1000);
+setInterval(checarAlertas, 2 * 60 * 1000);
+</script>
+</body>
+</html>

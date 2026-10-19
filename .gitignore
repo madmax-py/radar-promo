@@ -1,0 +1,6 @@
+ofertas.db
+*.db
+.env
+sessao.session*
+.venv/
+__pycache__/

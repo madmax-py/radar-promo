@@ -1,0 +1,9 @@
+[
+  {"username": "Fraguas84Oficial",    "nome": "Fraguas84 Promoções",  "loja_padrao": null},
+  {"username": "pichauofertas",       "nome": "Pichau Ofertas",       "loja_padrao": "Pichau"},
+  {"username": "terabyteshopoficial", "nome": "Terabyte Shop",        "loja_padrao": "Terabyte"},
+  {"username": "ofertaskabum",        "nome": "KaBuM! Ofertas",       "loja_padrao": "KaBuM"},
+  {"username": "peperaiohardware",    "nome": "Peperaio Hardware",    "loja_padrao": null},
+  {"username": "guigatudo",           "nome": "Promoções do Guiga",   "loja_padrao": null},
+  {"username": "cupons_desconto",     "nome": "Promobit",             "loja_padrao": null}
+]
