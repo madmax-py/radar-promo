@@ -49,10 +49,13 @@ export async function buscarOfertas(a: URLSearchParams) {
     a.get("ordem") ?? ""] ?? "o.data DESC";
   const limite = Math.min(parseInt(a.get("limite") ?? "120", 10) || 120, 500);
 
+  // histórico = ofertas guardadas + resumo das que já passaram do prazo (LEAST ignora o NULL de quem não tem resumo)
   const linhas = await query<LinhaOferta & { menor_historico: number; vezes: number }>(
     `SELECT ${COLUNAS},
-            (SELECT MIN(preco) FROM ofertas h WHERE h.chave = o.chave) AS menor_historico,
-            (SELECT COUNT(*)::int FROM ofertas h WHERE h.chave = o.chave) AS vezes
+            LEAST((SELECT MIN(preco) FROM ofertas h WHERE h.chave = o.chave),
+                  (SELECT MIN(preco) FROM historico_precos r WHERE r.chave = o.chave)) AS menor_historico,
+            (SELECT COUNT(*)::int FROM ofertas h WHERE h.chave = o.chave)
+              + COALESCE((SELECT SUM(vezes)::int FROM historico_precos r WHERE r.chave = o.chave), 0) AS vezes
      FROM ofertas o WHERE ${where.join(" AND ")}
      ORDER BY ${ordem} LIMIT ${p(limite)}`,
     params,
@@ -84,10 +87,24 @@ export async function detalheProduto(canal: string, msgId: number, pc: ItemPC[])
   );
   const o = linha[0];
   if (!o) return null;
-  const historico = await query<LinhaOferta>(
+  const recentes = await query<LinhaOferta>(
     `SELECT ${COLUNAS} FROM ofertas o WHERE o.chave=$1 AND o.preco IS NOT NULL ORDER BY o.data`,
     [o.chave],
   );
+  // o que já passou do prazo vem do resumo: um ponto por dia, canal e loja (sem link, cupom nem post)
+  const resumidos = await query<{ canal: string; data: string; preco: number; loja: string; titulo: string | null; vezes: number }>(
+    `SELECT canal, ((dia + time '12:00') AT TIME ZONE 'America/Sao_Paulo') AS data, preco, loja, titulo, vezes
+     FROM historico_precos WHERE chave=$1 ORDER BY dia`,
+    [o.chave],
+  );
+  const historico: (LinhaOferta & { vezes?: number })[] = [
+    ...resumidos.map((r) => ({
+      canal: r.canal, msg_id: 0, data: r.data, titulo: r.titulo ?? o.titulo, preco: r.preco, preco_antigo: null,
+      preco_parcelado: null, parcelas: null, forma_pagamento: null, cupom: null, loja: r.loja || null,
+      categoria: o.categoria, link: null, link_direto: null, imagem: null, chave: o.chave, vezes: r.vezes,
+    })),
+    ...recentes,
+  ];
   const comParcelado = <T extends LinhaOferta>(r: T) => {
     const [parc, estimado] = estimarParcelado(r.preco, r.forma_pagamento, r.loja, r.preco_parcelado);
     return { ...r, preco_parcelado: parc, parcelado_estimado: estimado };

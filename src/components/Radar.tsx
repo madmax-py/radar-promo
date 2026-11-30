@@ -376,7 +376,7 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
               )}
               <select className="campo" aria-label="Período" value={dias} onChange={(e) => setDias(e.target.value)}>
                 <option value="1">Últimas 24h</option><option value="3">Últimos 3 dias</option>
-                <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="">Todo o período</option>
+                <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="">Últimos 60 dias</option>
               </select>
               {!emCupons && <>
                 <select className="campo" aria-label="Ordenar" value={ordem} onChange={(e) => setOrdem(e.target.value)}>

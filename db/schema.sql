@@ -70,6 +70,22 @@ CREATE INDEX IF NOT EXISTS ofertas_chave ON ofertas (chave);
 CREATE INDEX IF NOT EXISTS ofertas_cat   ON ofertas (categoria);
 CREATE INDEX IF NOT EXISTS ofertas_link_pendente ON ofertas (link) WHERE link_direto IS NULL;
 
+-- ------------------------------------------------------------ resumo do histórico de preço
+-- As ofertas ficam só PRAZO_OFERTAS_DIAS (60) dias na tabela de cima. Antes de apagar, a limpeza
+-- (src/lib/limpeza.ts) guarda aqui o menor preço de cada produto por dia, canal e loja: poucos bytes por
+-- linha, então o gráfico e o selo de "menor preço" continuam enxergando o passado.
+CREATE TABLE IF NOT EXISTS historico_precos (
+    chave   TEXT NOT NULL,                        -- mesma chave de produto das ofertas
+    dia     DATE NOT NULL,                        -- dia no fuso de São Paulo
+    canal   TEXT NOT NULL,
+    loja    TEXT NOT NULL DEFAULT '',
+    preco   DOUBLE PRECISION NOT NULL,            -- menor preço do dia
+    vezes   INTEGER NOT NULL DEFAULT 1,           -- quantos posts entraram no resumo
+    titulo  TEXT,
+    PRIMARY KEY (chave, dia, canal, loja)
+);
+CREATE INDEX IF NOT EXISTS historico_precos_canal ON historico_precos (canal);
+
 -- ------------------------------------------------------------ RLS
 -- No Supabase, as tabelas do schema public ficam expostas na API REST (PostgREST) para quem tem a chave anon.
 -- Ligar o RLS sem nenhuma política bloqueia esse acesso. O app não é afetado: ele conecta com o dono das
@@ -79,6 +95,7 @@ ALTER TABLE sessoes       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE dados_usuario ENABLE ROW LEVEL SECURITY;
 ALTER TABLE canais        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ofertas       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE historico_precos ENABLE ROW LEVEL SECURITY;
 
 -- ------------------------------------------------------------ acessos (painel de admin)
 -- Uma linha por dia + IP + conta (0 = visitante), com contadores. Guardados por 90 dias (a faxina roda no /admin).

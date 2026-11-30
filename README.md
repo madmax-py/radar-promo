@@ -64,6 +64,10 @@ npm run coletor -- --loop 15          # fica rodando, coletando a cada 15 minuto
 npm run coletor -- --links-diretos    # só troca os links de afiliado que faltam pelo link direto da loja
 ```
 
+### Ofertas antigas
+
+As ofertas completas (texto do post, imagem, links) ficam **60 dias** no banco. No fim de cada rodada, o coletor apaga as mais antigas e guarda o menor preço de cada produto por dia, canal e loja na tabela `historico_precos`. Essa tabela é pequena, então o gráfico de preço e o selo de "menor preço" continuam enxergando o passado. O coletor também ignora posts mais antigos que o prazo. Para mudar o prazo, use a variável `PRAZO_OFERTAS_DIAS` (no `.env.local` e no workflow). Os filtros de período da interface vão até "60 dias".
+
 Em produção, o coletor roda no GitHub Actions a cada 15 minutos (`.github/workflows/coletor.yml`, com o secret `DATABASE_URL`). O agendamento do próprio GitHub atrasa e às vezes nem dispara, então quem garante os 15 minutos é o `pg_cron` do Supabase, que chama o "Run workflow" pela API: rode uma vez o `db/agendar-coletor.sql` no SQL Editor do Supabase (as instruções estão no arquivo).
 
 ## Painel de admin

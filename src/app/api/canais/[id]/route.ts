@@ -57,10 +57,13 @@ export const DELETE = comLogin<Ctx>(async (req, u, ctx) => {
   let apagadas = 0;
   try {
     await cli.query("BEGIN");
-    if (comOfertas)
+    if (comOfertas) {
       apagadas =
         (await cli.query("DELETE FROM ofertas WHERE canal=$1", [c.username]))
           .rowCount ?? 0;
+      // o resumo das ofertas que já passaram do prazo também é "histórico de preço" desse canal
+      await cli.query("DELETE FROM historico_precos WHERE canal=$1", [c.username]);
+    }
     await cli.query("DELETE FROM canais WHERE id=$1", [c.id]);
     await cli.query("COMMIT");
   } catch (x) {

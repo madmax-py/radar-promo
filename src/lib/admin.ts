@@ -4,7 +4,7 @@ import { repoGithub } from "./github";
 
 /** Tamanho máximo do banco no plano grátis do Supabase. Dá para trocar com LIMITE_BANCO_MB. */
 const LIMITE_BANCO_MB = Number(process.env.LIMITE_BANCO_MB) || 500;
-const TABELAS = ["ofertas", "canais", "usuarios", "sessoes", "dados_usuario", "acessos"];
+const TABELAS = ["ofertas", "historico_precos", "canais", "usuarios", "sessoes", "dados_usuario", "acessos"];
 const DIAS_RITMO = 14;
 
 export interface UsuarioAdmin {

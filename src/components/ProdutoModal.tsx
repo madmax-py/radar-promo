@@ -83,7 +83,9 @@ export function ProdutoModal({ o: inicial, pc, onAddPc, onFechar }: Props) {
   const o: Oferta = d ? { ...inicial, ...d.oferta } : inicial;
   const h = d?.historico ?? [];
   const menor = h.length ? Math.min(...h.map((x) => x.preco)) : null;
-  const ehMenor = h.length > 1 && menor != null && o.preco <= menor;
+  // os pontos do resumo (ofertas que já passaram do prazo) valem por todos os posts daquele dia
+  const vezes = h.reduce((s, x) => s + (x.vezes ?? 1), 0);
+  const ehMenor = vezes > 1 && menor != null && o.preco <= menor;
   const lojas = new Set(h.map((x) => x.loja).filter(Boolean)).size;
   const compatRelevante = d?.compat?.filter((c) => c.nivel !== "info" || !c.falta) ?? null;
 
@@ -147,7 +149,7 @@ export function ProdutoModal({ o: inicial, pc, onAddPc, onFechar }: Props) {
           <h3>
             Histórico de preço
             <span className="meta">
-              {h.length > 1 ? `apareceu ${h.length} vezes${lojas > 1 ? ` em ${lojas} lojas` : ""} · menor ${brl(menor)}` : "primeira vez"}
+              {vezes > 1 ? `apareceu ${vezes} vezes${lojas > 1 ? ` em ${lojas} lojas` : ""} · menor ${brl(menor)}` : "primeira vez"}
             </span>
           </h3>
           <Grafico h={h} />
@@ -157,9 +159,15 @@ export function ProdutoModal({ o: inicial, pc, onAddPc, onFechar }: Props) {
               <tbody>
                 {[...h].reverse().map((x) => {
                   const esta = x.canal === o.canal && x.msg_id === o.msg_id;
+                  // resumo: msg_id 0, um por dia + canal + loja
+                  const chave = x.msg_id ? `${x.canal}/${x.msg_id}` : `r/${x.canal}/${x.loja}/${x.data}`;
                   return (
-                    <tr key={`${x.canal}/${x.msg_id}`} className={esta ? "pd-esta" : undefined}>
-                      <td>{quando(x.data)}{esta && <span className="spec pd-marca">esta</span>}</td>
+                    <tr key={chave} className={esta ? "pd-esta" : undefined}>
+                      <td>
+                        {x.msg_id ? quando(x.data) : new Date(x.data).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" })}
+                        {esta && <span className="spec pd-marca">esta</span>}
+                        {(x.vezes ?? 1) > 1 && <span className="spec" title="Posts desse dia (o preço é o menor deles)">{x.vezes}×</span>}
+                      </td>
                       <td>{x.loja || "—"}</td><td>@{x.canal}</td><td>{x.cupom || ""}</td>
                       <td className="n">
                         {x.preco === menor && <span className="pd-min" title="Menor preço já visto"><Ic n="desce" /></span>}

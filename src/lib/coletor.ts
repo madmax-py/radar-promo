@@ -1,5 +1,6 @@
 /** Coleta das ofertas dos canais e troca dos links de afiliado. Usado pelo script do coletor e pela tela de canais. */
 import { query, um } from "./db";
+import { limiteOfertas, limparOfertasAntigas, PRAZO_OFERTAS_DIAS } from "./limpeza";
 import { Bloqueado, host, resolver } from "./links";
 import { interpretar, type DadosOferta } from "./parser";
 import { buscarPagina, type MensagemTg } from "./telegram";
@@ -42,21 +43,28 @@ export function ofertasDe(msgs: MensagemTg[], lojaPadrao: string | null) {
   return out;
 }
 
-/** Coleta um canal pela prévia t.me/s. Retorna quantas ofertas novas entraram. */
+/**
+ * Coleta um canal pela prévia t.me/s. Retorna quantas ofertas novas entraram.
+ * Posts mais velhos que o prazo da limpeza ficam de fora: senão, um canal parado há mais de 60 dias
+ * (sem nenhuma oferta no banco) traria de volta, a cada coleta, o que a limpeza acabou de apagar.
+ */
 export async function coletarCanal(canal: Pick<Canal, "username" | "loja_padrao">, paginas = 5): Promise<number> {
   const r = await um<{ max: number | null }>("SELECT MAX(msg_id) AS max FROM ofertas WHERE canal=$1", [canal.username]);
   const ultimo = r?.max ?? 0;
+  const limite = limiteOfertas().getTime();
+  const velha = (m: MensagemTg) => !!m.data && new Date(m.data).getTime() < limite;
   let antes: number | undefined;
   let novas = 0;
   for (let i = 0; i < paginas; i++) {
     const { mensagens } = await buscarPagina(canal.username, antes);
     if (!mensagens.length) break;
-    for (const { m, d } of ofertasDe(mensagens, canal.loja_padrao)) {
+    for (const { m, d } of ofertasDe(mensagens.filter((m) => !velha(m)), canal.loja_padrao)) {
       await salvarOferta(canal.username, m.id, m.data!, m.texto, d, m.imagem);
       if (m.id > ultimo) novas++;
     }
     const menor = Math.min(...mensagens.map((m) => m.id));
     if (menor <= ultimo || menor === antes) break; // já chegamos no que tinha sido coletado antes
+    if (mensagens.some(velha)) break; // a página já chegou no que passou do prazo: mais fundo é tudo mais velho
     antes = menor;
     await esperar(1500); // educação com o servidor
   }
@@ -172,6 +180,8 @@ export async function rodarColeta(paginas = 5, log: (s: string) => void = consol
     log(erro ? `  ${c.username}: erro (${erro})` : `  ${c.username}: ${novas} ofertas novas`);
   }
   await resolverLinks(300, log); // aos poucos, para não atrasar a próxima coleta
+  const { apagadas, resumos } = await limparOfertasAntigas();
+  if (apagadas) log(`  limpeza: ${apagadas} ofertas com mais de ${PRAZO_OFERTAS_DIAS} dias viraram ${resumos} linhas de histórico`);
   const t = await um<{ n: number }>("SELECT COUNT(*) AS n FROM ofertas");
   log(`  total no banco: ${t?.n ?? 0}`);
 }

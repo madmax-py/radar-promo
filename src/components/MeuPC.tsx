@@ -187,7 +187,7 @@ function Troca({ atual, resto, prefs, onPrefs, onEscolher, onVoltar, onFechar }:
         <input className="campo" type="search" placeholder="Filtrar: 5060, b550, 750w, kingston…" aria-label="Filtrar ofertas"
           value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="campo" aria-label="Período" value={prefs.dias} onChange={(e) => onPrefs({ ...prefs, dias: e.target.value })}>
-          {[["7", "7 dias"], ["15", "15 dias"], ["30", "30 dias"], ["60", "60 dias"], ["", "Tudo"]].map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+          {[["7", "7 dias"], ["15", "15 dias"], ["30", "30 dias"], ["", "60 dias"]].map(([v, n]) => <option key={v} value={v}>{n}</option>)}
         </select>
         <label className="chk" title="Esconde o que não encaixa com as outras peças do Meu PC">
           <input type="checkbox" checked={prefs.compat} onChange={(e) => onPrefs({ ...prefs, compat: e.target.checked })} /> Só compatíveis
