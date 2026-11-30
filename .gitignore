@@ -53,3 +53,4 @@ sessao.session*
 # dumps do banco
 *.sql
 !db/*.sql
+.regras-aplicadas

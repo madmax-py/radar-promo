@@ -224,11 +224,20 @@ const LIXO_TITULO = new RegExp(`^${NL}+`, "u"); // emojis e símbolos no começo
 const BANNER = new RegExp(`^[^\\p{L}\\p{N}]+.*[^\\p{L}\\p{N}]+$`, "u");
 const NAO_TITULO = ["http", "link", "resgate", "clique", "corre"];
 
+// cabeçalho com o nome da loja antes do produto: "MERCADO LIVRE", "ALIEXPRESS  MAGALU", "BLACKDATERA", "CUPONS SHOPEE"
+const CABECALHO = /^[\p{Lu}\s!.:-]{3,30}$/u;
+
 export function extrairTitulo(texto: string): string {
-  for (const linha of linhas(texto)) {
-    const l = linha.trim();
+  const ls = linhas(texto);
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i].trim();
     if (!l || rePreco().test(l) || NAO_TITULO.some((p) => l.toLowerCase().startsWith(p))) continue;
     if (BANNER.test(l) && l.toUpperCase() === l && [...l].length < 40) continue; // banner tipo "🎃 PRUUMO DA MADRUGADA 🎃"
+    // só pula o cabeçalho se vier outra linha de texto antes do preço (senão o cabeçalho é o único título que tem)
+    if (CABECALHO.test(l) && l.trim().split(/\s+/).length <= 4) {
+      const proxima = ls.slice(i + 1).map((x) => x.trim()).find(Boolean);
+      if (proxima && !rePreco().test(proxima) && !NAO_TITULO.some((p) => proxima.toLowerCase().startsWith(p))) continue;
+    }
     return [...l.replace(LIXO_TITULO, "").trim()].slice(0, 200).join("");
   }
   return "";

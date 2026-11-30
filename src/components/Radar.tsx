@@ -6,6 +6,7 @@ import { AlertasPainel, alertasPadrao, notificar, passaFiltro } from "./AlertasP
 import { CanaisPainel } from "./CanaisPainel";
 import { Cartao } from "./Cartao";
 import { Ic, SpriteIcones } from "./Icones";
+import { CuponsLista, type CupomTela } from "./Cupons";
 import { Login } from "./Login";
 import { MeuPC } from "./MeuPC";
 import { MontadorPainel } from "./MontadorPainel";
@@ -75,6 +76,7 @@ function contarVisita() {
 }
 
 type Reabrir = "canais" | "alertas" | "montar" | null;
+type Aba = NonNullable<Prefs["aba"]>;
 
 /** Entrada: confere a sessão e abre o site, logado ou como visitante. */
 export function Radar() {
@@ -152,7 +154,7 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   const hw = filtros?.hardware ?? HW_PADRAO;
   const [alertas, setAlertas] = useState<Alertas>(dados.alertas ?? alertasPadrao(HW_PADRAO));
 
-  const [aba, setAba] = useState<"hardware" | "tudo">(prefs.aba ?? "hardware");
+  const [aba, setAba] = useState<Aba>(prefs.aba ?? "hardware");
   const [categoria, setCategoria] = useState("");
   const [q, setQ] = useState("");
   const [loja, setLoja] = useState("");
@@ -163,6 +165,7 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   const [ordem, setOrdem] = useState("");
   const [soCompat, setSoCompat] = useState(false);
   const [ofertas, setOfertas] = useState<Oferta[] | null>(null);
+  const [cupons, setCupons] = useState<CupomTela[] | null>(null);
   const [recarga, setRecarga] = useState(0);
   const [painel, setPainel] = useState<PainelAberto>(reabrir ? { t: reabrir } : null);
   const [gaveta, setGaveta] = useState(false);
@@ -199,6 +202,17 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   const qA = useAtrasado(q), minA = useAtrasado(min), maxA = useAtrasado(max);
   const pcJson = JSON.stringify(paraCompat(pc));
   useEffect(() => {
+    if (aba !== "cupons") return;
+    let vivo = true;
+    const p = new URLSearchParams({ q: qA, loja, canal, dias });
+    for (const [k, v] of [...p]) if (!v) p.delete(k);
+    api<CupomTela[]>("/api/cupons?" + p).then((r) => vivo && Array.isArray(r) && setCupons(r)).catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [aba, qA, loja, canal, dias, recarga]);
+  useEffect(() => {
+    if (aba === "cupons") return;
     let vivo = true;
     const p = new URLSearchParams({ q: qA, categoria: aba === "tudo" ? categoria : "", loja, canal, min: minA, max: maxA, dias, ordem });
     if (aba === "hardware") {
@@ -256,18 +270,20 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   // ---------------------------------------------------------- tela
   const ehNovo = useCallback((o: Oferta) => !!visitaAnterior && new Date(o.data) > new Date(visitaAnterior), [visitaAnterior]);
   const lista = useMemo(() => ofertas ?? [], [ofertas]);
-  const novos = lista.filter(ehNovo).length;
+  const novos = aba === "cupons" ? 0 : lista.filter(ehNovo).length;
   const addPc = useCallback((o: Oferta) => mudarPc([...pc, itemPC(o)]), [pc, mudarPc]);
   const abrirProduto = useCallback((o: Oferta) => setPainel({ t: "produto", o }), []);
 
-  function mudarAba(nova: "hardware" | "tudo", cat = "") {
+  function mudarAba(nova: Aba, cat = "") {
     setAba(nova);
     setCategoria(cat);
     mudarPrefs({ aba: nova });
     scrollTo(0, 0);
   }
 
-  const nFiltros = [loja, canal, min, max, ordem, dias !== "7", soCompat].filter(Boolean).length;
+  const emCupons = aba === "cupons";
+  const nFiltros = (emCupons ? [loja, canal, dias !== "7"] : [loja, canal, min, max, ordem, dias !== "7", soCompat]).filter(Boolean).length;
+  const contagem = emCupons ? cupons && `${cupons.length} cupo${cupons.length === 1 ? "m" : "ns"}` : ofertas && `${lista.length} ofertas`;
   const todasCats = filtros ? [{ v: "", n: filtros.categoria.reduce((a, c) => a + c.n, 0) }, ...filtros.categoria] : [];
   return (
     <>
@@ -313,8 +329,11 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
             <button className={`aba${aba === "tudo" ? " on" : ""}`} role="tab" aria-selected={aba === "tudo"} onClick={() => mudarAba("tudo")}>
               Todas as ofertas
             </button>
+            <button className={`aba${emCupons ? " on" : ""}`} role="tab" aria-selected={emCupons} onClick={() => mudarAba("cupons")}>
+              <Ic n="cupom" />Cupons
+            </button>
             <span id="info" aria-live="polite">
-              {ofertas && `${lista.length} ofertas`}
+              {contagem}
               {novos > 0 && ` · ${novos} novas desde sua última visita`}
               {filtros?.ultima_oferta && ` · última coletada ${quando(filtros.ultima_oferta)}`}
             </span>
@@ -336,7 +355,7 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
                 onClick={() => setVerFiltros((v) => !v)}>
                 <Ic n="filtro" />Filtros{nFiltros > 0 && <span className="q">{nFiltros}</span>}
               </button>
-              <span className="sub">{ofertas && `${lista.length} ofertas`}{novos > 0 && ` · ${novos} novas`}</span>
+              <span className="sub">{contagem}{novos > 0 && ` · ${novos} novas`}</span>
             </div>
             <div className={`barra${verFiltros ? " aberta" : ""}`} id="barra-filtros">
               <select className="campo" aria-label="Loja" value={loja} onChange={(e) => setLoja(e.target.value)}>
@@ -348,28 +367,36 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
                 {filtros?.canal.map((o) => <option key={o.v} value={o.v}>{o.v} ({o.n})</option>)}
               </select>
               <span className="sep" />
-              <div className="faixa">
-                <input className="campo num" type="number" placeholder="R$ mín" min={0} aria-label="Preço mínimo" value={min} onChange={(e) => setMin(e.target.value)} />
-                <span>–</span>
-                <input className="campo num" type="number" placeholder="R$ máx" min={0} aria-label="Preço máximo" value={max} onChange={(e) => setMax(e.target.value)} />
-              </div>
+              {!emCupons && (
+                <div className="faixa">
+                  <input className="campo num" type="number" placeholder="R$ mín" min={0} aria-label="Preço mínimo" value={min} onChange={(e) => setMin(e.target.value)} />
+                  <span>–</span>
+                  <input className="campo num" type="number" placeholder="R$ máx" min={0} aria-label="Preço máximo" value={max} onChange={(e) => setMax(e.target.value)} />
+                </div>
+              )}
               <select className="campo" aria-label="Período" value={dias} onChange={(e) => setDias(e.target.value)}>
                 <option value="1">Últimas 24h</option><option value="3">Últimos 3 dias</option>
                 <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="">Todo o período</option>
               </select>
-              <select className="campo" aria-label="Ordenar" value={ordem} onChange={(e) => setOrdem(e.target.value)}>
-                <option value="">Mais recentes</option><option value="preco">Menor preço</option><option value="desconto">Maior desconto</option>
-              </select>
-              <label className="chk" id="socompat-l" title="Esconde peças que não encaixam com o que está no Meu PC">
-                <input type="checkbox" checked={soCompat} onChange={(e) => setSoCompat(e.target.checked)} /> Só compatíveis com Meu PC
-              </label>
+              {!emCupons && <>
+                <select className="campo" aria-label="Ordenar" value={ordem} onChange={(e) => setOrdem(e.target.value)}>
+                  <option value="">Mais recentes</option><option value="preco">Menor preço</option><option value="desconto">Maior desconto</option>
+                </select>
+                <label className="chk" id="socompat-l" title="Esconde peças que não encaixam com o que está no Meu PC">
+                  <input type="checkbox" checked={soCompat} onChange={(e) => setSoCompat(e.target.checked)} /> Só compatíveis com Meu PC
+                </label>
+              </>}
             </div>
           </div>
         </div>
       </header>
 
       <main className="wrap">
-        {!ofertas ? <p className="nota"><Shimmer texto="Carregando ofertas…" /></p>
+        {emCupons ? (
+          !cupons ? <p className="nota"><Shimmer texto="Carregando cupons…" /></p>
+            : !cupons.length ? <div id="vazio">Nenhum cupom encontrado com esses filtros.<br />Tente ampliar o período.</div>
+              : <CuponsLista cupons={cupons} onAbrir={abrirProduto} />
+        ) : !ofertas ? <p className="nota"><Shimmer texto="Carregando ofertas…" /></p>
           : !lista.length ? (
             <div id="vazio">Nenhuma oferta encontrada com esses filtros.<br />Tente ampliar o período ou adicione mais canais em <b>Canais</b>.</div>
           ) : aba === "hardware" ? hw.map((cat) => {

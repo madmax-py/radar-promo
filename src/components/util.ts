@@ -51,7 +51,7 @@ export interface Alertas {
 }
 
 export interface Prefs {
-  aba?: "hardware" | "tudo";
+  aba?: "hardware" | "tudo" | "cupons";
   montador?: { orcamento: string; dias: string; gpu: boolean; parcelado: boolean };
   troca?: { dias: string; compat: boolean };
 }

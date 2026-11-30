@@ -29,3 +29,20 @@ jobs:
       - run: npx tsx scripts/coletor.ts --paginas 10
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # Depois de mexer no parser ou na banlist, corrige as ofertas que já estavam no banco.
+      # Roda uma vez por versão das regras (o cache guarda a marca), e não a cada coleta:
+      # reler a tabela inteira a cada 15 minutos estouraria o tráfego do plano grátis do Supabase.
+      - id: regras
+        uses: actions/cache/restore@v4
+        with:
+          path: .regras-aplicadas
+          key: regras-${{ hashFiles('src/lib/parser.ts', 'src/lib/texto.ts', 'db/banlist-hardware.json') }}
+      - if: steps.regras.outputs.cache-hit != 'true'
+        run: npx tsx scripts/recategorizar.ts --aplicar && touch .regras-aplicadas
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - if: steps.regras.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .regras-aplicadas
+          key: ${{ steps.regras.outputs.cache-primary-key }}

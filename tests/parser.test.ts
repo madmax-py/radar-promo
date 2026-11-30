@@ -49,6 +49,13 @@ const CASOS: [string, Partial<DadosOferta>][] = [
   ["SSD Kingston 2TB\n\nR$ 1.069,99", { preco: 1069.99 }],
   // título começando com letra acentuada não pode perder a primeira letra
   ["Água-viva de pelúcia\n\nR$ 99", { titulo: "Água-viva de pelúcia" }],
+  // cabeçalho com o nome da loja antes do produto não vira título
+  ["SHOPEE\n\nPlaca de Vídeo PELADN RTX 4070, 12G, GDDR6X\n\nR$ 4,537", { titulo: "Placa de Vídeo PELADN RTX 4070, 12G, GDDR6X", categoria: "Placa de vídeo" }],
+  ["ALIEXPRESS  MAGALU\n\nRyzen 5 5600x DDR4 AM4 Processador AMD R5 CPU Novo\n\n💵 R$ 776\n\nCupom: 56XLIBRETXB",
+    { titulo: "Ryzen 5 5600x DDR4 AM4 Processador AMD R5 CPU Novo", categoria: "Processador", cupom: "56XLIBRETXB" }],
+  ["BLACKDATERA\nWater Cooler Rise Mode Gamer Black 240mm\nR$ 199,90", { titulo: "Water Cooler Rise Mode Gamer Black 240mm" }],
+  // sem outra linha antes do preço, o cabeçalho continua sendo o título
+  ["CUPOM MERCADO LIVRE\n\nR$ 30 OFF acima de R$ 199", { titulo: "CUPOM MERCADO LIVRE" }],
 ];
 
 describe("interpretar", () => {

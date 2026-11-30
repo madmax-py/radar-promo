@@ -14,16 +14,16 @@
   ],
   "todas": [
     "smartphone", "celular", "iphone", "ipad", "android", "tablet", "smartwatch", "relogio",
-    "xiaomi", "poco", "redmi", "realme", "motorola", "moto g", "moto e", "galaxy", "oneplus", "infinix", "tecno",
+    "xiaomi", "poco", "redmi", "realme", "motorola", "moto g", "moto e", "galaxy s*", "galaxy a*", "galaxy z*", "galaxy m*", "galaxy tab", "galaxy watch*", "galaxy buds*", "oneplus", "infinix", "tecno",
     "5g", "versao global", "dimensity", "snapdragon", "helio", "exynos", "*mah",
-    "notebook", "laptop", "chromebook",
+    "notebook", "chromebook",
     "headset", "fone", "mouse", "mousepad", "teclado", "webcam", "microfone", "cadeira"
   ],
   "por_categoria": {
-    "Processador": [],
-    "Placa-mãe": [],
-    "Kit CPU + placa": [],
-    "Placa de vídeo": [],
+    "Processador": ["laptop"],
+    "Placa-mãe": ["laptop"],
+    "Kit CPU + placa": ["laptop"],
+    "Placa de vídeo": ["laptop"],
     "Memória RAM": [],
     "SSD / HD": ["dissipador", "heatsink", "gaveta", "case", "enclosure", "adaptador"],
     "Fonte": [],

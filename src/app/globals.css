@@ -120,6 +120,24 @@ main{padding-top:var(--s5);padding-bottom:80px}
   border:1px dashed var(--warn);color:var(--warn);background:var(--warn-bg);border-radius:var(--r-sm);cursor:pointer}
 .cupom .ic{width:12px;height:12px}
 .cupom:hover{border-style:solid}
+/* aba Cupons: um cartão por código */
+.grade-cupons{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--s3);align-items:start}
+.cupom-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sombra);padding:var(--s3) var(--s4);display:flex;flex-direction:column;gap:var(--s2)}
+.cupom-card.encerrado{opacity:.6}
+.cc-topo{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.cc-topo .cupom{height:30px;padding:0 var(--s3);font-size:14px}
+.cc-topo .cupom .ic{width:14px;height:14px}
+.cc-loja{margin-left:auto;font-size:12px;font-weight:600}
+.cc-desc{margin:0;font-size:14px;font-weight:600;line-height:1.4}
+.cc-meta{font-size:11.5px;color:var(--sub)}
+.cc-ex{list-style:none;margin:var(--s1) 0 0;padding:var(--s2) 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.cc-ex button{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:var(--s2);width:100%;padding:var(--s1);border:0;border-radius:var(--r-sm);background:none;cursor:pointer;text-align:left;color:inherit}
+.cc-ex button:hover{background:var(--raise)}
+.cc-ex .mini{width:40px;height:40px;border-radius:var(--r-sm)}
+.cc-ex .mini.vazio .ic{width:16px;height:16px}
+.cc-tit{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-preco{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cc-preco small{font-weight:500;color:var(--sub);font-size:11px}
 .specs{display:flex;gap:4px;flex-wrap:wrap}
 .spec{font-size:11px;padding:0 6px;height:20px;display:inline-flex;align-items:center;border-radius:5px;border:1px solid var(--line);color:var(--sub)}
 .card .meta{margin-top:auto;padding-top:var(--s1);font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -522,7 +540,7 @@ a.sub .ic{width:12px;height:12px;vertical-align:-1px}
 @keyframes t-pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes t-girar{to{transform:rotate(360deg)}}
 /* cards em cascata: só os 12 primeiros esperam, o resto entra junto */
-.card{animation:t-entrar var(--duration-very-slow) var(--ease-smooth-out) backwards;animation-delay:calc(var(--i, 0) * var(--duration-stagger))}
+.card,.cupom-card{animation:t-entrar var(--duration-very-slow) var(--ease-smooth-out) backwards;animation-delay:calc(var(--i, 0) * var(--duration-stagger))}
 .secao{animation:t-surgir var(--duration-slow) var(--ease-smooth-out) backwards}
 .pc-item,.cn-linha,.cn-exemplos li{animation:t-surgir var(--duration-fast) var(--ease-smooth-out) backwards}
 .cn-aviso,.mt-erro,.cmsg{animation:t-entrar var(--duration-slow) var(--ease-smooth-out) backwards}
@@ -544,7 +562,7 @@ a.sub .ic{width:12px;height:12px;vertical-align:-1px}
   .t-shimmer::before { animation: none !important; }
   .btn, .chip, .aba, .cupom, .card, .campo, #q, .fechar .ic, .cn-barra>span { transition: none !important; }
   .card:hover, .btn:active, .chip:active, .aba:active, .cupom:active { transform: none !important; }
-  .card, .secao, .pc-item, .cn-linha, .cn-exemplos li, .cn-aviso, .mt-erro, .cmsg, .cn-previa, .cn-sub,
+  .card, .cupom-card, .secao, .pc-item, .cn-linha, .cn-exemplos li, .cn-aviso, .mt-erro, .cmsg, .cn-previa, .cn-sub,
   .mt-resumo, .compat, .t-pop, .selo, .gira { animation: none !important; }
 }
 

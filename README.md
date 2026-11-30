@@ -51,6 +51,10 @@ O `ofertas.db` nunca foi versionado (ele está no `.gitignore`), então use a c�
 - **Loja padrão**: para canais de uma loja só (ex.: Pichau Ofertas), é a loja usada quando o link do post não deixa claro de onde é.
 - **Quem pode mexer**: quem adicionou o canal, ou o admin, pode renomear, pausar e remover. Ao remover, dá para apagar também as ofertas (e o histórico de preço) que vieram dele. Qualquer conta pode clicar em "Coletar" para buscar as mensagens mais recentes na hora. Visitantes veem a lista, mas não coletam nem veem quem adicionou cada canal.
 
+## Cupons
+
+A aba **Cupons** mostra cada código uma vez só, com botão para copiar, a loja, o desconto (quando algum canal postou o cupom sozinho, ex.: "30% OFF acima de R$ 159, limite R$ 55"), em quantas ofertas ele apareceu e até 4 produtos que usam o cupom. Cupons que o canal marcou como encerrados aparecem apagados. Os filtros de loja, canal e período valem também aqui; a busca acha pelo produto, pela loja ou pelo código.
+
 ## Coletor
 
 ```bash
@@ -87,6 +91,8 @@ Em `/admin` (botão **Admin** no topo, só para administradores):
 | `db/banlist-hardware.json` | termos que tiram uma oferta da seção Hardware (celular com "Processador" no título, headset com nome de chipset…) |
 
 Para adicionar um modelo novo de peça, edite as tabelas em `compat.ts`/`montador.ts` e rode `npm test`.
+
+O `recategorizar` também relê o título de cada oferta a partir do texto do post (útil quando o parser muda, ex.: posts que começam com o nome da loja).
 
 Se aparecer na seção Hardware algo que não é peça de PC, adicione um termo em `db/banlist-hardware.json` (as instruções estão no próprio arquivo). As ofertas novas já saem na categoria certa; para corrigir as que já estão no banco, rode `npm run recategorizar` (só mostra o que muda) e depois `npm run recategorizar -- --aplicar`. No banco de produção: `npx tsx --env-file=.env.supabase scripts/recategorizar.ts --aplicar`.
 
