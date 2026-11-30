@@ -9,11 +9,24 @@ import { query, um } from "./db";
 export const DIAS_ACESSOS = 90;
 const FUSO = "America/Sao_Paulo";
 
-/** IP de quem chamou. No Vercel vem em x-vercel-forwarded-for / x-real-ip; fora dele, no x-forwarded-for. */
-export function ipDe(req: Request): string {
+/**
+ * IP de quem chamou.
+ *
+ * No Vercel, o x-vercel-forwarded-for é preenchido pelo próprio Vercel (o que o cliente manda é descartado).
+ * Fora dele, esse cabeçalho (e o x-real-ip) chega do jeito que o cliente mandou, então não vale nada. Vale o
+ * ÚLTIMO item do x-forwarded-for: é o que o proxy mais próximo (nginx, Caddy...) acrescentou com o IP que
+ * conectou nele. O que vem antes é o que o cliente mandou e pode ser inventado.
+ *
+ * Sem proxy nenhum (npm start exposto direto), o Next só preenche o x-forwarded-for quando ele não veio na
+ * requisição, então quem mandar um IP falso consegue fugir do limite. Para a internet, use um proxy (README).
+ */
+export function ipDe(req: Request, noVercel = !!process.env.VERCEL): string {
   const h = req.headers;
-  const bruto = h.get("x-vercel-forwarded-for") ?? h.get("x-real-ip") ?? h.get("x-forwarded-for") ?? "";
-  return bruto.split(",")[0].trim().slice(0, 64) || "local";
+  const ips = (s: string | null) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const ip = noVercel
+    ? ips(h.get("x-vercel-forwarded-for") ?? h.get("x-forwarded-for"))[0]
+    : ips(h.get("x-forwarded-for")).at(-1);
+  return ip?.slice(0, 64) || "local";
 }
 
 /** /api/canais/12/coletar → /api/canais/:id/coletar */
