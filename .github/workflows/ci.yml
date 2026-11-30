@@ -1,0 +1,31 @@
+# Testes, lint e build a cada push e pull request. Não usa banco: os testes cobrem o parser, a
+# compatibilidade, os links, o montador e a leitura do Telegram, e o build também checa o TypeScript.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true # um push novo cancela a verificação do anterior
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # a versão mínima do README (a mesma do coletor)
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      # o build roda o TypeScript com os tipos de rota que o Next gera (o tsc sozinho não acha RouteContext)
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
