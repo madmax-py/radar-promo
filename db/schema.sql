@@ -79,3 +79,25 @@ ALTER TABLE sessoes       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE dados_usuario ENABLE ROW LEVEL SECURITY;
 ALTER TABLE canais        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ofertas       ENABLE ROW LEVEL SECURITY;
+
+-- ------------------------------------------------------------ acessos (painel de admin)
+-- Uma linha por dia + IP + conta (0 = visitante), com contadores. Guardados por 90 dias (a faxina roda no /admin).
+CREATE TABLE IF NOT EXISTS acessos (
+    dia          DATE NOT NULL,                   -- dia no fuso de São Paulo
+    ip           TEXT NOT NULL,
+    usuario_id   INTEGER NOT NULL DEFAULT 0,      -- sem FK: a linha fica mesmo se a conta for excluída
+    primeiro     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ultimo       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    visitas      INTEGER NOT NULL DEFAULT 0,      -- vezes que o site foi aberto
+    requisicoes  INTEGER NOT NULL DEFAULT 0,      -- chamadas à API
+    bloqueios    INTEGER NOT NULL DEFAULT 0,      -- vezes que estourou o limite por IP
+    rotas        JSONB NOT NULL DEFAULT '{}',     -- {"/api/ofertas": 12, ...}
+    user_agent   TEXT,
+    pais         TEXT,                            -- cabeçalhos de geolocalização do Vercel
+    regiao       TEXT,
+    cidade       TEXT,
+    origem       TEXT,                            -- site de onde veio (referrer), o primeiro do dia
+    PRIMARY KEY (dia, ip, usuario_id)
+);
+CREATE INDEX IF NOT EXISTS acessos_ultimo ON acessos (ultimo);
+ALTER TABLE acessos ENABLE ROW LEVEL SECURITY;

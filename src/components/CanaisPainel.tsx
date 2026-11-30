@@ -10,7 +10,9 @@ import { api, brl, quando } from "./util";
 type Resp = { ok: boolean; erro?: string };
 type Lista = { canais: CanalLista[]; lojas: string[]; coleta: EstadoColeta };
 
-export function CanaisPainel({ onFechar, onMudou }: { onFechar: () => void; onMudou: () => void }) {
+export function CanaisPainel({ logado, onPedirLogin, onFechar, onMudou }: {
+  logado: boolean; onPedirLogin: () => void; onFechar: () => void; onMudou: () => void;
+}) {
   const [canais, setCanais] = useState<CanalLista[] | null>(null);
   const [lojas, setLojas] = useState<string[]>([]);
   const [coleta, setColeta] = useState<EstadoColeta | null>(null);
@@ -70,11 +72,18 @@ export function CanaisPainel({ onFechar, onMudou }: { onFechar: () => void; onMu
         O coletor lê a prévia pública <code>t.me/s/&lt;canal&gt;</code> de cada canal desta lista a cada 15 minutos.
         Adicione canais de promoção para enriquecer o catálogo: a lista vale para todas as contas.
       </p>
-      <NovoCanal lojas={lojas} onAdicionado={(nome) => {
-        setAviso({ tipo: "ok", msg: `${nome} adicionado. Buscando as primeiras ofertas…` });
-        recarregar().catch(() => {});
-        acompanhar();
-      }} />
+      {logado ? (
+        <NovoCanal lojas={lojas} onAdicionado={(nome) => {
+          setAviso({ tipo: "ok", msg: `${nome} adicionado. Buscando as primeiras ofertas…` });
+          recarregar().catch(() => {});
+          acompanhar();
+        }} />
+      ) : (
+        <div className="cn-novo cn-convite">
+          <p>Conhece um canal de promoções que não está aqui? Entre na sua conta para adicionar.</p>
+          <button className="btn pri" onClick={onPedirLogin}><Ic n="mais" />Adicionar canal</button>
+        </div>
+      )}
       {aviso && <p key={aviso.msg} className={aviso.tipo === "ok" ? "cn-aviso ok" : "cn-aviso erro"} role="status">{aviso.msg}</p>}
       <div className="cn-titulo">
         <h3>Na lista {canais && <span className="meta">{canais.filter((c) => c.ativo).length} ativos de {canais.length}</span>}</h3>
@@ -85,7 +94,7 @@ export function CanaisPainel({ onFechar, onMudou }: { onFechar: () => void; onMu
               : `Coletando ${coleta.feitos + 1} de ${coleta.total || "…"}${coleta.atual ? ` · ${coleta.atual}` : ""}`} />
             <span className="cn-barra"><span style={{ width: `${coleta.total ? (coleta.feitos / coleta.total) * 100 : 0}%` }} /></span>
           </span>
-        ) : (
+        ) : logado && (
           <button className="btn sm" onClick={coletarTodos} disabled={!canais?.some((c) => c.ativo)}
             title="Busca agora as mensagens mais recentes de todos os canais ativos">
             <Ic n="atualizar" />Coletar todos
@@ -93,7 +102,7 @@ export function CanaisPainel({ onFechar, onMudou }: { onFechar: () => void; onMu
         )}
       </div>
       {!canais ? <p className="nota"><Shimmer texto="Carregando…" /></p> : canais.map((c) => (
-        <LinhaCanal key={c.id} c={c} lojas={lojas} bloqueado={rodando}
+        <LinhaCanal key={c.id} c={c} lojas={lojas} bloqueado={rodando} logado={logado}
           onMudou={(msg, tipo = "ok") => {
             if (msg) setAviso({ tipo, msg });
             recarregar().catch(() => {});
@@ -204,8 +213,8 @@ function NovoCanal({ lojas, onAdicionado }: { lojas: string[]; onAdicionado: (no
   );
 }
 
-function LinhaCanal({ c, lojas, bloqueado, onMudou }: {
-  c: CanalLista; lojas: string[]; bloqueado: boolean; onMudou: (msg?: string, tipo?: "ok" | "erro") => void;
+function LinhaCanal({ c, lojas, bloqueado, logado, onMudou }: {
+  c: CanalLista; lojas: string[]; bloqueado: boolean; logado: boolean; onMudou: (msg?: string, tipo?: "ok" | "erro") => void;
 }) {
   const [modo, setModo] = useState<"" | "editar" | "remover">("");
   const [nome, setNome] = useState(c.nome);
@@ -243,7 +252,7 @@ function LinhaCanal({ c, lojas, bloqueado, onMudou }: {
         </div>
         {c.ultimo_erro && c.ativo && <div className="cn-erro"><Ic n="aviso" />{c.ultimo_erro}</div>}
       </div>
-      <div className="acts cn-acts">
+      {logado && <div className="acts cn-acts">
         <button className="btn sm" disabled={ocupado || bloqueado || !c.ativo} title="Buscar as mensagens mais recentes agora"
           onClick={() => chamar(`/api/canais/${c.id}/coletar`, { method: "POST" }, (r) => `${c.nome}: ${r.novas} ofertas novas.`)}>
           <span className={ocupado && !modo ? "gira" : undefined}><Ic n="atualizar" /></span>{ocupado && !modo ? <Shimmer texto="Coletando…" /> : "Coletar"}
@@ -258,7 +267,7 @@ function LinhaCanal({ c, lojas, bloqueado, onMudou }: {
             <button className="btn sm ico" title="Remover" aria-label="Remover" onClick={() => setModo(modo === "remover" ? "" : "remover")}><Ic n="lixo" /></button>
           </>
         )}
-      </div>
+      </div>}
       {modo === "editar" && (
         <form className="cn-sub" onSubmit={(e) => {
           e.preventDefault();

@@ -5,4 +5,4 @@ import { lojaValida, testarCanal } from "@/lib/canais";
 export const POST = comLogin(async (req) => {
   const body = await lerJson<{ entrada: string; loja_padrao: string }>(req);
   return Response.json(await testarCanal(String(body.entrada ?? ""), lojaValida(body.loja_padrao)));
-});
+}, { limite: [20, 600] }); // abre o Telegram a cada chamada

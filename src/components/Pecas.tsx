@@ -104,7 +104,9 @@ function msCss(nome: string, padrao: number) {
  * Modal centralizado (cresce do centro) ou gaveta lateral (desliza da direita), com fundo escuro.
  * Esc, clique fora e o botão Fechar tocam a animação de saída antes de desmontar.
  */
-export function Painel({ tipo, onFechar, children, largo }: { tipo: "modal" | "gaveta"; onFechar: () => void; children: ReactNode; largo?: boolean }) {
+export function Painel({ tipo, onFechar, children, largo, estreito }: {
+  tipo: "modal" | "gaveta"; onFechar: () => void; children: ReactNode; largo?: boolean; estreito?: boolean;
+}) {
   const [fase, setFase] = useState<"entrando" | "aberto" | "fechando">("entrando");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -148,7 +150,7 @@ export function Painel({ tipo, onFechar, children, largo }: { tipo: "modal" | "g
   return (
     <FecharPainelCtx.Provider value={fechar}>
       <div className="fundo t-fundo" data-open={aberto} onClick={fechar} />
-      <div className={`painel ${tipo}${largo ? " largo" : ""} ${classe}`} data-open={tipo === "gaveta" ? aberto : undefined}
+      <div className={`painel ${tipo}${largo ? " largo" : estreito ? " estreito" : ""} ${classe}`} data-open={tipo === "gaveta" ? aberto : undefined}
         role="dialog" aria-modal="true">
         {children}
       </div>

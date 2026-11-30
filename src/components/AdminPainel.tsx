@@ -1,9 +1,11 @@
 "use client";
-/** Painel de admin (/admin): contas e uso em relação aos limites dos planos grátis. */
+/** Painel de admin (/admin): uso dos planos grátis, acessos e contas. */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Usuario } from "@/lib/auth";
+import type { ResumoAcessos } from "@/lib/acessos";
 import type { Limites, UsuarioAdmin } from "@/lib/admin";
+import { Acessos } from "./AcessosAdmin";
 import type { EstadoColetor } from "@/lib/github";
 import { Ic, SpriteIcones } from "./Icones";
 import { Login } from "./Login";
@@ -49,12 +51,12 @@ export function AdminPainel() {
 }
 
 function Painel({ eu }: { eu: Usuario }) {
-  const [dados, setDados] = useState<{ usuarios: UsuarioAdmin[]; limites: Limites } | null>(null);
+  const [dados, setDados] = useState<{ usuarios: UsuarioAdmin[]; limites: Limites; acessos: ResumoAcessos } | null>(null);
   const [falha, setFalha] = useState("");
   const [ocupado, setOcupado] = useState<number | null>(null);
 
   const carregar = useCallback(() => {
-    api<{ usuarios: UsuarioAdmin[]; limites: Limites; erro?: string }>("/api/admin")
+    api<{ usuarios: UsuarioAdmin[]; limites: Limites; acessos: ResumoAcessos; erro?: string }>("/api/admin")
       .then((r) => (r.usuarios ? (setDados(r), setFalha("")) : setFalha(r.erro ?? "Não consegui carregar.")))
       .catch(() => setFalha("Não consegui falar com o servidor."));
   }, []);
@@ -94,6 +96,7 @@ function Painel({ eu }: { eu: Usuario }) {
         {!dados ? !falha && <p className="carregando"><Shimmer texto="Carregando…" /></p> : (
           <>
             <Uso l={dados.limites} onColetou={carregar} />
+            <Acessos a={dados.acessos} />
             <Usuarios lista={dados.usuarios} eu={eu} ocupado={ocupado} agir={agir} />
           </>
         )}

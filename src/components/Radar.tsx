@@ -27,14 +27,65 @@ interface Filtros {
   ultima_oferta: string | null;
 }
 
-/** Entrada: confere a sessão e mostra o login ou o site. */
+// ---------------------------------------------------------- visitante: os dados ficam neste navegador
+const CHAVE_LOCAL = "radar:visitante";
+const VAZIO: Dados = { meu_pc: [], alertas: null, prefs: {}, ultima_visita: null };
+
+function lerLocal(): Dados {
+  try {
+    const d = JSON.parse(localStorage.getItem(CHAVE_LOCAL) ?? "null");
+    return d && typeof d === "object" ? { ...VAZIO, ...d, meu_pc: Array.isArray(d.meu_pc) ? d.meu_pc : [] } : VAZIO;
+  } catch {
+    return VAZIO;
+  }
+}
+function salvarLocal(campos: Partial<Dados>) {
+  try {
+    localStorage.setItem(CHAVE_LOCAL, JSON.stringify({ ...lerLocal(), ...campos }));
+  } catch {
+    // navegação privada ou armazenamento cheio: segue só na memória
+  }
+}
+
+/**
+ * Ao entrar: o que o visitante montou neste navegador vai para a conta, campo a campo, só onde a conta
+ * ainda está vazia (não sobrescreve nada). O que foi levado sai do navegador.
+ */
+async function levarParaConta(conta: Dados): Promise<Dados> {
+  const local = lerLocal();
+  const campos: Partial<Dados> = {};
+  if (local.meu_pc.length && !conta.meu_pc?.length) campos.meu_pc = local.meu_pc;
+  if (local.alertas && !conta.alertas) campos.alertas = local.alertas;
+  if (Object.keys(local.prefs ?? {}).length && !Object.keys(conta.prefs ?? {}).length) campos.prefs = local.prefs;
+  if (!Object.keys(campos).length) return conta;
+  const r = await api<{ ok: boolean }>("/api/usuario", { method: "PUT", json: campos }).catch(() => null);
+  if (!r?.ok) return conta;
+  try {
+    localStorage.removeItem(CHAVE_LOCAL);
+  } catch {}
+  return { ...conta, ...campos };
+}
+
+/** Conta a visita (uma vez por carregamento) e manda o site de origem para o painel de admin. */
+let visitaContada = false;
+function contarVisita() {
+  if (visitaContada) return;
+  visitaContada = true;
+  api("/api/acesso", { method: "POST", json: { origem: document.referrer } }).catch(() => {});
+}
+
+type Reabrir = "canais" | "alertas" | "montar" | null;
+
+/** Entrada: confere a sessão e abre o site, logado ou como visitante. */
 export function Radar() {
   const [usuario, setUsuario] = useState<Usuario | null | undefined>(undefined);
+  const [reabrir, setReabrir] = useState<Reabrir>(null); // painel que estava aberto quando pediu o login
   const conferir = useCallback(() => {
     api<{ usuario: Usuario | null }>("/api/auth/eu").then((r) => setUsuario(r.usuario)).catch(() => setUsuario(null));
   }, []);
   useEffect(() => {
     conferir();
+    contarVisita();
     const sair = () => setUsuario(null);
     window.addEventListener("radar:sair", sair);
     return () => window.removeEventListener("radar:sair", sair);
@@ -44,22 +95,36 @@ export function Radar() {
     <>
       <SpriteIcones />
       {usuario === undefined ? <p className="carregando"><Shimmer texto="Carregando…" /></p>
-        : usuario === null ? <Login onEntrou={conferir} />
-          : <ComDados key={usuario.id} usuario={usuario} onSair={async () => {
+        : <ComDados key={usuario?.id ?? "visitante"} usuario={usuario} reabrir={reabrir}
+          onEntrou={(r) => {
+            setReabrir(r);
+            conferir();
+          }}
+          onSair={async () => {
             await api("/api/auth/sair", { method: "POST" }).catch(() => {});
+            setReabrir(null);
             setUsuario(null);
           }} />}
     </>
   );
 }
 
-function ComDados({ usuario, onSair }: { usuario: Usuario; onSair: () => void }) {
-  const [dados, setDados] = useState<Dados | null>(null);
+interface PropsDados {
+  usuario: Usuario | null;
+  reabrir: Reabrir;
+  onEntrou: (reabrir: Reabrir) => void;
+  onSair: () => void;
+}
+
+function ComDados({ usuario, ...resto }: PropsDados) {
+  // visitante lê do navegador na hora; conta busca no servidor (e recebe o que o visitante tinha montado)
+  const [dados, setDados] = useState<Dados | null>(() => (usuario ? null : lerLocal()));
   useEffect(() => {
-    api<Dados>("/api/usuario").then(setDados).catch(() => {});
-  }, []);
+    if (!usuario) return;
+    api<Dados>("/api/usuario").then(levarParaConta).then(setDados).catch(() => {});
+  }, [usuario]);
   if (!dados) return <p className="carregando"><Shimmer texto="Carregando…" /></p>;
-  return <Site usuario={usuario} dados={dados} onSair={onSair} />;
+  return <Site usuario={usuario} dados={dados} {...resto} />;
 }
 
 function useAtrasado<T>(valor: T, ms = 250) {
@@ -71,11 +136,15 @@ function useAtrasado<T>(valor: T, ms = 250) {
   return v;
 }
 
-const salvar = (campos: Partial<Dados>) => api("/api/usuario", { method: "PUT", json: campos }).catch(() => {});
+const salvarConta = (campos: Partial<Dados>) => api("/api/usuario", { method: "PUT", json: campos }).catch(() => {});
 
-type PainelAberto = { t: "alertas" } | { t: "montar" } | { t: "canais" } | { t: "produto"; o: Oferta } | null;
+type PainelAberto =
+  | { t: "alertas" } | { t: "montar" } | { t: "canais" } | { t: "produto"; o: Oferta }
+  | { t: "login"; motivo?: string; depois?: Reabrir }
+  | null;
 
-function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSair: () => void }) {
+function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dados: Dados }) {
+  const salvar = usuario ? salvarConta : salvarLocal;
   const visitaAnterior = dados.ultima_visita; // "novo" = chegou depois da sua última visita
   const [pc, setPc] = useState<ItemPC[]>(dados.meu_pc ?? []);
   const [prefs, setPrefs] = useState<Prefs>(dados.prefs ?? {});
@@ -95,21 +164,21 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
   const [soCompat, setSoCompat] = useState(false);
   const [ofertas, setOfertas] = useState<Oferta[] | null>(null);
   const [recarga, setRecarga] = useState(0);
-  const [painel, setPainel] = useState<PainelAberto>(null);
+  const [painel, setPainel] = useState<PainelAberto>(reabrir ? { t: reabrir } : null);
   const [gaveta, setGaveta] = useState(false);
   const [verFiltros, setVerFiltros] = useState(false); // no celular os filtros ficam recolhidos
 
   const mudarPc = useCallback((l: ItemPC[]) => {
     setPc(l);
     salvar({ meu_pc: l });
-  }, []);
+  }, [salvar]);
   const prefsRef = useRef(prefs);
   const mudarPrefs = useCallback((p: Partial<Prefs>) => {
     const novo = { ...prefsRef.current, ...p };
     prefsRef.current = novo;
     setPrefs(novo);
     salvar({ prefs: novo });
-  }, []);
+  }, [salvar]);
   const fechar = useCallback(() => {
     setPainel(null);
     setGaveta(false);
@@ -148,8 +217,9 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
   }, [aba, categoria, qA, loja, canal, minA, maxA, dias, ordem, soCompat, pcJson, recarga]);
 
   // ---------------------------------------------------------- última visita
+  const logado = !!usuario;
   useEffect(() => {
-    const marcar = () => navigator.sendBeacon("/api/usuario/visita");
+    const marcar = () => (logado ? navigator.sendBeacon("/api/usuario/visita") : salvarLocal({ ultima_visita: new Date().toISOString() }));
     const vis = () => document.hidden && marcar();
     document.addEventListener("visibilitychange", vis);
     addEventListener("pagehide", marcar);
@@ -157,7 +227,7 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
       document.removeEventListener("visibilitychange", vis);
       removeEventListener("pagehide", marcar);
     };
-  }, []);
+  }, [logado]);
 
   // ---------------------------------------------------------- alertas (notificação do navegador)
   const marco = useRef<string | null>(null); // data da última oferta já avisada
@@ -222,12 +292,18 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
               <button className="btn" id="btnpc" title="Meu PC" onClick={() => setGaveta(true)}>
                 <Ic n="pc" /><span className="rot">Meu PC</span><span className="q t-pop" key={pc.length}>{pc.length}</span>
               </button>
-              {usuario.admin && (
+              {usuario?.admin && (
                 <Link className="btn" href="/admin" title="Painel de admin: contas e uso dos planos grátis">
                   <Ic n="escudo" /><span className="rot">Admin</span>
                 </Link>
               )}
-              <button className="btn ico" title={`Sair (${usuario.nome} · ${usuario.email})`} aria-label="Sair" onClick={onSair}><Ic n="sair" /></button>
+              {usuario ? (
+                <button className="btn ico" title={`Sair (${usuario.nome} · ${usuario.email})`} aria-label="Sair" onClick={onSair}><Ic n="sair" /></button>
+              ) : (
+                <button className="btn" title="Entrar ou criar conta" onClick={() => setPainel({ t: "login" })}>
+                  <Ic n="entrar" /><span className="rot">Entrar</span>
+                </button>
+              )}
             </div>
           </div>
           <div className="abas" role="tablist">
@@ -335,10 +411,13 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
       </main>
 
       {painel && (
-        <Painel tipo="modal" onFechar={fechar} largo={painel.t === "canais" || painel.t === "produto"}>
+        <Painel tipo="modal" onFechar={fechar} largo={painel.t === "canais" || painel.t === "produto"} estreito={painel.t === "login"}>
+          {painel.t === "login" && (
+            <Login modal={{ motivo: painel.motivo, onFechar: fechar }} onEntrou={() => onEntrou(painel.depois ?? null)} />
+          )}
           {painel.t === "produto" && <ProdutoModal key={`${painel.o.canal}/${painel.o.msg_id}`} o={painel.o} pc={pc} onAddPc={addPc} onFechar={fechar} />}
           {painel.t === "alertas" && (
-            <AlertasPainel hw={hw} alertas={alertas} exemplo={lista.find((o) => hw.includes(o.categoria))} onFechar={fechar}
+            <AlertasPainel hw={hw} alertas={alertas} logado={logado} exemplo={lista.find((o) => hw.includes(o.categoria))} onFechar={fechar}
               onSalvar={(a) => {
                 setAlertas(a);
                 salvar({ alertas: a });
@@ -353,7 +432,9 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
               }} />
           )}
           {painel.t === "canais" && (
-            <CanaisPainel onFechar={fechar} onMudou={() => {
+            <CanaisPainel onFechar={fechar} logado={logado}
+              onPedirLogin={() => setPainel({ t: "login", motivo: "Entre ou crie uma conta para adicionar canais. As ofertas continuam abertas para todo mundo.", depois: "canais" })}
+              onMudou={() => {
               carregarFiltros().catch(() => {});
               setRecarga((n) => n + 1);
             }} />
@@ -362,7 +443,7 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
       )}
       {gaveta && (
         <Painel tipo="gaveta" onFechar={fechar}>
-          <MeuPC pc={pc} onMudar={mudarPc} prefsTroca={prefs.troca} onPrefsTroca={(t) => mudarPrefs({ troca: t })} onFechar={fechar} />
+          <MeuPC pc={pc} logado={logado} onMudar={mudarPc} prefsTroca={prefs.troca} onPrefsTroca={(t) => mudarPrefs({ troca: t })} onFechar={fechar} />
         </Painel>
       )}
     </>

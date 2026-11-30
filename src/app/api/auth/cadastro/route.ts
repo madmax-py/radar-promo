@@ -1,6 +1,7 @@
 import { abrirSessao, EMAIL_OK, hashSenha, SENHA_MIN } from "@/lib/auth";
 import { erro, lerJson, semLogin } from "@/lib/api";
 import { pool } from "@/lib/db";
+import { ipDe } from "@/lib/acessos";
 import { estourou } from "@/lib/limite";
 
 export const POST = semLogin(async (req) => {
@@ -10,7 +11,7 @@ export const POST = semLogin(async (req) => {
   if (!EMAIL_OK.test(e)) return erro("E-mail inválido.");
   if (!n) return erro("Informe seu nome.");
   if (String(senha).length < SENHA_MIN) return erro(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres.`);
-  if (estourou(`cadastro:${req.headers.get("x-forwarded-for") ?? "local"}`, 20)) {
+  if (estourou(`cadastro:${ipDe(req)}`, 20)) {
     return erro("Muitas tentativas. Espere alguns minutos.", 429);
   }
 

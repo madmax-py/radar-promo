@@ -1,8 +1,8 @@
-import { comLogin, lerJson } from "@/lib/api";
+import { aberto, lerJson } from "@/lib/api";
 import { query } from "@/lib/db";
 
 /** Foto mais recente de cada título (para peças do Meu PC salvas sem imagem). */
-export const POST = comLogin(async (req) => {
+export const POST = aberto(async (req) => {
   const bruto = (await lerJson<{ titulos: unknown }>(req)).titulos;
   const titulos = (Array.isArray(bruto) ? bruto : []).slice(0, 30).map(String);
   if (!titulos.length) return Response.json({});
@@ -12,4 +12,4 @@ export const POST = comLogin(async (req) => {
     [titulos],
   );
   return Response.json(Object.fromEntries(linhas.map((l) => [l.titulo, l.imagem])));
-});
+}, { limite: [20, 60] });

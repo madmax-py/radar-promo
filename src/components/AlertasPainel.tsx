@@ -32,6 +32,7 @@ export function notificar(o: Pick<Oferta, "preco" | "categoria" | "titulo" | "ca
 const permissao = () => ("Notification" in window ? Notification.permission : "indisponível");
 
 interface Props {
+  logado: boolean;
   hw: string[];
   alertas: Alertas;
   exemplo?: Oferta;
@@ -39,7 +40,7 @@ interface Props {
   onFechar: () => void;
 }
 
-export function AlertasPainel({ hw, alertas, exemplo, onSalvar, onFechar }: Props) {
+export function AlertasPainel({ logado, hw, alertas, exemplo, onSalvar, onFechar }: Props) {
   const [rasc, setRasc] = useState<Alertas>(() => ({
     ...alertas,
     cats: Object.fromEntries(hw.map((c) => [c, alertas.cats[c] ?? { on: true, max: "" }])),
@@ -65,7 +66,8 @@ export function AlertasPainel({ hw, alertas, exemplo, onSalvar, onFechar }: Prop
       <div className="p-topo"><h2><Ic n="sino" />Alertas de hardware</h2><Fechar onClick={onFechar} /></div>
       <p className="desc">
         Quando o coletor trouxer uma oferta nova destas categorias, o navegador mostra uma notificação.
-        Funciona enquanto esta aba estiver aberta (pode ficar minimizada). As escolhas ficam salvas na sua conta.
+        Funciona enquanto esta aba estiver aberta (pode ficar minimizada).
+        {logado ? " As escolhas ficam salvas na sua conta." : " As escolhas ficam salvas neste navegador; entre na sua conta para levá-las junto."}
       </p>
       {hw.map((c) => (
         <label key={c} className="al-linha">

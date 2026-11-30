@@ -10,6 +10,7 @@ const PRINCIPAIS = ["Processador", "Placa-mãe", "Memória RAM", "Placa de víde
 
 interface Props {
   pc: ItemPC[];
+  logado: boolean;
   onMudar: (l: ItemPC[]) => void;
   prefsTroca?: Prefs["troca"];
   onPrefsTroca: (p: NonNullable<Prefs["troca"]>) => void;
@@ -17,7 +18,7 @@ interface Props {
 }
 
 /** Gaveta do Meu PC. Dentro dela, "Trocar" abre a lista de ofertas da mesma categoria. */
-export function MeuPC({ pc, onMudar, prefsTroca, onPrefsTroca, onFechar }: Props) {
+export function MeuPC({ pc, logado, onMudar, prefsTroca, onPrefsTroca, onFechar }: Props) {
   const [troca, setTroca] = useState<number | null>(null);
   const ordenado = useMemo(() => [...pc].sort((a, b) => PC_CATS.indexOf(a.categoria) - PC_CATS.indexOf(b.categoria)), [pc]);
 
@@ -49,11 +50,13 @@ export function MeuPC({ pc, onMudar, prefsTroca, onPrefsTroca, onFechar }: Props
     );
   }
   return (
-    <Lista l={ordenado} onTrocar={setTroca} onRemover={(i) => onMudar(ordenado.filter((_, k) => k !== i))} onFechar={onFechar} />
+    <Lista l={ordenado} logado={logado} onTrocar={setTroca} onRemover={(i) => onMudar(ordenado.filter((_, k) => k !== i))} onFechar={onFechar} />
   );
 }
 
-function Lista({ l, onTrocar, onRemover, onFechar }: { l: ItemPC[]; onTrocar: (i: number) => void; onRemover: (i: number) => void; onFechar: () => void }) {
+function Lista({ l, logado, onTrocar, onRemover, onFechar }: {
+  l: ItemPC[]; logado: boolean; onTrocar: (i: number) => void; onRemover: (i: number) => void; onFechar: () => void;
+}) {
   const [cp, setCp] = useState<{ resultado: Resultado[]; specs: string[][] }>({ resultado: [], specs: [] });
   const chave = JSON.stringify(paraCompat(l));
   useEffect(() => {
@@ -123,7 +126,8 @@ function Lista({ l, onTrocar, onRemover, onFechar }: { l: ItemPC[]; onTrocar: (i
           <p className="nota">Verificação automática pelo título dos anúncios. É uma ajuda, não garantia: confira as especificações antes de comprar.</p>
         </div>
       )}
-      <p className="nota">Confira sempre o preço no link antes de comprar. Ofertas expiram rápido. O Meu PC fica salvo na sua conta.</p>
+      <p className="nota">Confira sempre o preço no link antes de comprar. Ofertas expiram rápido.
+        {logado ? " O Meu PC fica salvo na sua conta." : " O Meu PC fica salvo neste navegador; ao entrar na sua conta, ele vai junto."}</p>
     </>
   );
 }

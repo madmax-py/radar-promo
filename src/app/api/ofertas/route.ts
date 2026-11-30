@@ -1,6 +1,6 @@
-import { comLogin } from "@/lib/api";
+import { aberto } from "@/lib/api";
 import { buscarOfertas } from "@/lib/ofertas";
 
-export const GET = comLogin(async (req) => {
+export const GET = aberto(async (req) => {
   return Response.json(await buscarOfertas(new URL(req.url).searchParams));
-});
+}, { limite: [60, 60] });

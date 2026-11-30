@@ -7,4 +7,4 @@ export const POST = comLogin(async () => {
   if (!reservarColetaTodos()) return erro("Já tem uma coleta de todos os canais em andamento.", 409);
   after(() => coletarTodos(3));
   return Response.json({ ok: true, coleta: estadoColeta() });
-});
+}, { limite: [3, 600] });

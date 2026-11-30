@@ -1,17 +1,18 @@
 import { after } from "next/server";
-import { comLogin, erro, lerJson } from "@/lib/api";
+import { aberto, comLogin, erro, lerJson } from "@/lib/api";
 import { listarCanais, lojaValida, testarCanal } from "@/lib/canais";
 import { coletarERegistrar, estadoColeta, type Canal } from "@/lib/coletor";
 import { um } from "@/lib/db";
 import { LOJAS } from "@/lib/parser";
 
-export const GET = comLogin(async (_req, u) => {
+/** A lista é pública; quem não entrou não vê quem adicionou cada canal. */
+export const GET = aberto(async (_req, u) => {
   return Response.json({
     canais: await listarCanais(u),
     lojas: LOJAS,
     coleta: estadoColeta(),
   });
-});
+}, { limite: [60, 60] });
 
 /** Adiciona um canal: confere a prévia, salva e já faz a primeira coleta em segundo plano. */
 export const POST = comLogin(async (req, u) => {
@@ -44,4 +45,4 @@ export const POST = comLogin(async (req, u) => {
   if (!canal) return erro("Esse canal já está na lista.", 409);
   after(() => coletarERegistrar(canal, 5)); // ~100 mensagens; o coletor continua de 15 em 15 minutos
   return Response.json({ ok: true, canal });
-});
+}, { limite: [20, 3600] });

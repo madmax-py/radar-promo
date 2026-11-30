@@ -4,7 +4,7 @@ import { repoGithub } from "./github";
 
 /** Tamanho máximo do banco no plano grátis do Supabase. Dá para trocar com LIMITE_BANCO_MB. */
 const LIMITE_BANCO_MB = Number(process.env.LIMITE_BANCO_MB) || 500;
-const TABELAS = ["ofertas", "canais", "usuarios", "sessoes", "dados_usuario"];
+const TABELAS = ["ofertas", "canais", "usuarios", "sessoes", "dados_usuario", "acessos"];
 const DIAS_RITMO = 14;
 
 export interface UsuarioAdmin {
@@ -39,12 +39,14 @@ export async function limites() {
             (SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database())::int AS conexoes,
             current_setting('max_connections')::int AS max_conexoes`,
   );
+  // só as tabelas que já existem (a de acessos aparece depois do npm run db:migrar)
   const tamanhos = await query<{ nome: string; bytes: number }>(
-    "SELECT t AS nome, pg_total_relation_size(t::regclass) AS bytes FROM unnest($1::text[]) t ORDER BY 2 DESC",
+    `SELECT t AS nome, pg_total_relation_size(to_regclass(t)) AS bytes FROM unnest($1::text[]) t
+     WHERE to_regclass(t) IS NOT NULL ORDER BY 2 DESC`,
     [TABELAS],
   );
   const contagens = await um<Record<string, number>>(
-    `SELECT ${TABELAS.map((t) => `(SELECT COUNT(*) FROM ${t}) AS ${t}`).join(", ")}`,
+    `SELECT ${tamanhos.map((t) => `(SELECT COUNT(*) FROM ${t.nome}) AS ${t.nome}`).join(", ")}`,
   );
   // posts novos por dia (pela data da mensagem): é o ritmo em que a tabela de ofertas cresce
   const ritmo = await um<{ por_dia: number }>(

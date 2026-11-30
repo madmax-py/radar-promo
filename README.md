@@ -9,7 +9,8 @@ Junta as ofertas de vários canais de promoção do Telegram num site de busca, 
 
 O que mudou em relação à versão em Python:
 
-- **Contas com login** (e-mail e senha). O Meu PC, os alertas e as preferências ficam salvos no Postgres, por conta, e não mais no navegador.
+- **Acesso aberto**: qualquer um vê as ofertas, o histórico, o montador e o Meu PC sem entrar. Para visitante, o Meu PC, os alertas e as preferências ficam no navegador.
+- **Contas com login** (e-mail e senha), pedidas só para adicionar e gerenciar canais. Com conta, o Meu PC, os alertas e as preferências ficam salvos no Postgres; ao entrar, o que o visitante montou no navegador vai para a conta (sem sobrescrever o que já estava lá).
 - **Tela de Canais** (botão 📡 Canais): você cola o link de um canal do Telegram, vê uma prévia do que o site consegue ler e adiciona o canal ao catálogo. O canal vale para todas as contas.
 - **PostgreSQL** no lugar do SQLite.
 
@@ -48,7 +49,7 @@ O `ofertas.db` nunca foi versionado (ele está no `.gitignore`), então use a c�
   - canal em que nenhuma mensagem tem preço
 - Logo depois de adicionar, roda uma primeira coleta (~100 mensagens) em segundo plano. Daí em diante, o coletor cuida dele.
 - **Loja padrão**: para canais de uma loja só (ex.: Pichau Ofertas), é a loja usada quando o link do post não deixa claro de onde é.
-- **Quem pode mexer**: quem adicionou o canal, ou o admin, pode renomear, pausar e remover. Ao remover, dá para apagar também as ofertas (e o histórico de preço) que vieram dele. Qualquer conta pode clicar em "Coletar" para buscar as mensagens mais recentes na hora.
+- **Quem pode mexer**: quem adicionou o canal, ou o admin, pode renomear, pausar e remover. Ao remover, dá para apagar também as ofertas (e o histórico de preço) que vieram dele. Qualquer conta pode clicar em "Coletar" para buscar as mensagens mais recentes na hora. Visitantes veem a lista, mas não coletam nem veem quem adicionou cada canal.
 
 ## Coletor
 
@@ -67,6 +68,7 @@ Em `/admin` (botão **Admin** no topo, só para administradores):
 
 - **Uso dos planos grátis**: tamanho do banco em relação ao limite (500 MB, ou `LIMITE_BANCO_MB`), com previsão de quando enche, espaço por tabela, conexões e a hora da última coleta.
 - **Coletor no GitHub**: últimas execuções, botão **Rodar agora** e **Reativar** (o GitHub desliga o agendamento depois de 60 dias sem commit). Precisa da variável `GITHUB_TOKEN`: um token fine-grained só deste repositório, com a permissão *Actions: Read and write*. No Vercel o repositório é detectado sozinho; fora dele, informe `GITHUB_REPO=dono/repo`.
+- **Acessos**: visitantes (IPs distintos) por dia, visitas, chamadas à API e bloqueios pelo limite; de onde vêm (site de origem e país) e os últimos acessos com IP, conta, cidade, navegador e as rotas mais usadas. Fica uma linha por dia + IP + conta na tabela `acessos`, guardada por 90 dias. Cidade e país vêm dos cabeçalhos de geolocalização do Vercel.
 - **Usuários**: última visita, sessões, Meu PC e canais de cada conta; dar ou tirar admin, encerrar sessões e excluir a conta.
 
 ## Onde fica cada coisa
@@ -88,5 +90,6 @@ Para adicionar um modelo novo de peça, edite as tabelas em `compat.ts`/`montado
 ## Segurança
 
 - Senhas guardadas com bcrypt. Cada e-mail tem no máximo 10 tentativas de login a cada 15 minutos.
+- Limite por IP em todas as rotas da API (300 chamadas/minuto no total, e menos nas rotas pesadas: por exemplo, 60/min em ofertas e 10/min no montador). Passou disso, a resposta é 429 com `Retry-After`. A contagem fica na memória de cada instância do servidor, então segura abuso, mas não é um número exato no Vercel. Os limites ficam em cada `route.ts` (`{ limite: [máximo, segundos] }`).
 - O cookie de sessão é `Secure` quando roda com `npm start`. Se você abrir o site pelo IP da rede (ex.: `http://192.168.0.10:3000`) sem HTTPS, o login não grava o cookie. Para uso só na rede de casa, coloque `COOKIE_INSEGURO=1` no `.env.local`.
 - Para colocar na internet, use HTTPS (proxy reverso) e um Postgres com senha.

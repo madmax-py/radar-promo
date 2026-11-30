@@ -16,4 +16,4 @@ export const POST = comLogin<Ctx>(async (_req, _u, ctx) => {
   if (c.recente) return erro("Esse canal acabou de ser coletado. Espere um minuto.", 429);
   const r = await coletarERegistrar(c, 3);
   return r.erro ? erro(`Erro na coleta: ${r.erro}`, 502) : Response.json({ ok: true, novas: r.novas });
-});
+}, { limite: [10, 300] });

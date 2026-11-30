@@ -21,7 +21,8 @@ export interface CanalLista {
   pode_editar: boolean;
 }
 
-export async function listarCanais(u: Usuario): Promise<CanalLista[]> {
+/** Para visitante (u = null) não vai o nome de quem adicionou, e nada é editável. */
+export async function listarCanais(u: Usuario | null): Promise<CanalLista[]> {
   const linhas = await query<Omit<CanalLista, "pode_editar">>(
     `SELECT c.id, c.username, c.nome, c.loja_padrao, c.ativo, c.criado_por, us.nome AS criado_por_nome, c.criado_em,
             c.ultima_coleta, c.ultimo_erro, COALESCE(o.n, 0)::int AS ofertas, o.ultima AS ultima_oferta
@@ -30,6 +31,7 @@ export async function listarCanais(u: Usuario): Promise<CanalLista[]> {
      LEFT JOIN (SELECT canal, COUNT(*) AS n, MAX(data) AS ultima FROM ofertas GROUP BY canal) o ON o.canal = c.username
      ORDER BY c.ativo DESC, c.criado_em DESC, c.id DESC`,
   );
+  if (!u) return linhas.map((c) => ({ ...c, criado_por: null, criado_por_nome: null, pode_editar: false }));
   return linhas.map((c) => ({ ...c, pode_editar: podeEditar(u, c) }));
 }
 
