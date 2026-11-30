@@ -69,3 +69,13 @@ CREATE INDEX IF NOT EXISTS ofertas_data  ON ofertas (data);
 CREATE INDEX IF NOT EXISTS ofertas_chave ON ofertas (chave);
 CREATE INDEX IF NOT EXISTS ofertas_cat   ON ofertas (categoria);
 CREATE INDEX IF NOT EXISTS ofertas_link_pendente ON ofertas (link) WHERE link_direto IS NULL;
+
+-- ------------------------------------------------------------ RLS
+-- No Supabase, as tabelas do schema public ficam expostas na API REST (PostgREST) para quem tem a chave anon.
+-- Ligar o RLS sem nenhuma política bloqueia esse acesso. O app não é afetado: ele conecta com o dono das
+-- tabelas (que ignora o RLS). No Postgres local também não muda nada.
+ALTER TABLE usuarios      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessoes       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE dados_usuario ENABLE ROW LEVEL SECURITY;
+ALTER TABLE canais        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ofertas       ENABLE ROW LEVEL SECURITY;

@@ -49,3 +49,7 @@ __pycache__/
 sessao.session*
 .claude/
 .impeccable/
+
+# dumps do banco
+*.sql
+!db/*.sql
