@@ -9,6 +9,7 @@ Exemplos:
   python coletor.py --paginas 20     # vai mais fundo no histórico (20 páginas ≈ 400 mensagens/canal)
   python coletor.py --loop 15        # fica rodando, coletando a cada 15 minutos
   python coletor.py --telethon       # usa a API oficial do Telegram
+  python coletor.py --links-diretos  # só troca os links de afiliado que faltam pelo link direto da loja
 """
 import argparse
 import json
@@ -22,6 +23,7 @@ import requests
 from bs4 import BeautifulSoup
 
 import banco
+import links
 from parser_ofertas import interpretar
 
 PASTA = Path(__file__).parent
@@ -117,6 +119,37 @@ def coletar_telethon(con, canais, limite):
             print(f"  {c['username']}: {novas} ofertas novas")
 
 
+# ------------------------------------------------------------ links diretos
+def resolver_links(con, limite=None):
+    """Troca o link de afiliado pelo link direto da loja. Quando não dá, guarda o próprio link original
+    (para não tentar de novo). Erro de rede deixa para a próxima coleta."""
+    pendentes = banco.links_pendentes(con, limite)
+    if not pendentes:
+        return
+    ses, feitos, diretos, bloqueados = requests.Session(), 0, 0, set()
+    for p in pendentes:
+        dominio = links._host(p["link"])
+        if dominio in bloqueados:
+            continue
+        try:
+            direto = links.resolver(p["link"], p["titulo"], ses)
+        except links.Bloqueado:
+            bloqueados.add(dominio)  # para de insistir nesse site até a próxima coleta
+            print(f"  {dominio} limitou os acessos; o resto fica para a próxima coleta")
+            continue
+        except requests.RequestException:
+            continue
+        banco.gravar_link_direto(con, p["link"], direto or p["link"])
+        feitos += 1
+        diretos += bool(direto)
+        if feitos % 20 == 0:
+            con.commit()
+        time.sleep(2 if "promob" in dominio else 0.3)  # a Promobit bloqueia quem acessa rápido
+    con.commit()
+    print(f"  links diretos: {diretos} de {feitos} resolvidos" + (f" ({len(pendentes) - feitos} ficaram para depois)"
+                                                                if feitos < len(pendentes) else ""))
+
+
 # ------------------------------------------------------------ principal
 def rodar(args):
     con = banco.conectar()
@@ -131,6 +164,7 @@ def rodar(args):
                 print(f"  {c['username']}: {n} ofertas novas")
             except Exception as e:  # um canal com problema não derruba os outros
                 print(f"  {c['username']}: erro ({e})")
+    resolver_links(con, limite=300)  # aos poucos, para não atrasar a próxima coleta
     total = con.execute("SELECT COUNT(*) FROM ofertas").fetchone()[0]
     print(f"  total no banco: {total}")
 
@@ -140,7 +174,10 @@ if __name__ == "__main__":
     ap.add_argument("--paginas", type=int, default=5, help="páginas por canal (cada uma ≈ 20 mensagens)")
     ap.add_argument("--loop", type=int, default=0, help="repetir a cada N minutos")
     ap.add_argument("--telethon", action="store_true", help="usar a API oficial do Telegram")
+    ap.add_argument("--links-diretos", action="store_true", help="só resolver todos os links diretos que faltam")
     a = ap.parse_args()
+    if a.links_diretos:
+        sys.exit(resolver_links(banco.conectar()))
     rodar(a)
     while a.loop:
         time.sleep(a.loop * 60)

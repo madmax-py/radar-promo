@@ -63,14 +63,14 @@ def _cpu(t):
         tier = int(m.group(1))
         tdp = 170 if (tier == 9 and serie >= 7) else 120 if (suf.startswith("x") and tier >= 7) else 105 if suf == "x" else 65
         cooler = False if RYZEN_SEM_COOLER.match(modelo) else None
-        return {"tipo": "cpu", "marca": "AMD", "modelo": f"Ryzen {tier} {num}{suf.upper()}", "socket": socket,
-                "igpu": igpu, "tdp": tdp, "cooler_incluso": cooler, "serie": serie}
+        return {"tipo": "cpu", "marca": "AMD", "modelo": f"Ryzen {tier} {num}{suf.upper()}", "codigo": modelo,
+                "socket": socket, "igpu": igpu, "tdp": tdp, "cooler_incluso": cooler, "serie": serie}
 
     m = re.search(r"core\s*ultra\s*([3579])\s*(2\d\d)\s*(kf|k|f|t)?\b", t)
     if m:
         suf = m.group(3) or ""
         return {"tipo": "cpu", "marca": "Intel", "modelo": f"Core Ultra {m.group(1)} {m.group(2)}{suf.upper()}",
-                "socket": "LGA1851", "igpu": "f" not in suf, "tdp": 125 if "k" in suf else 65,
+                "codigo": m.group(2) + suf, "socket": "LGA1851", "igpu": "f" not in suf, "tdp": 125 if "k" in suf else 65,
                 "cooler_incluso": False if "k" in suf else None, "serie": 200}
 
     m = re.search(r"\bi([3579])[\s\-]*(1[0-4]\d{3}|[0-9]\d{3})\s*(kf|ks|k|f|t)?\b", t)
@@ -78,7 +78,8 @@ def _cpu(t):
         num, suf = m.group(2), m.group(3) or ""
         geracao = int(num[:2]) if len(num) == 5 else int(num[0])
         socket = "LGA1700" if geracao >= 12 else "LGA1200" if geracao >= 10 else "antigo"
-        return {"tipo": "cpu", "marca": "Intel", "modelo": f"Core i{m.group(1)}-{num}{suf.upper()}", "socket": socket,
+        return {"tipo": "cpu", "marca": "Intel", "modelo": f"Core i{m.group(1)}-{num}{suf.upper()}", "codigo": num + suf,
+                "socket": socket,
                 "igpu": "f" not in suf, "tdp": 125 if "k" in suf else 65,
                 "cooler_incluso": False if "k" in suf else None, "serie": geracao}
     return None
@@ -109,7 +110,7 @@ def _placa_mae(t):
 def _ram(t):
     m = re.search(r"\bddr([345])\b", t)
     return {"tipo": "ram", "ddr": f"DDR{m.group(1)}" if m else None,
-            "sodimm": bool(re.search(r"so[\s\-]?dimm|notebook", t))}
+            "sodimm": bool(re.search(r"so[\s\-]?dimm|notebook|laptop|\bimpact\b", t))}  # HyperX Impact é de notebook
 
 
 def _gpu(t):
@@ -117,8 +118,9 @@ def _gpu(t):
                 lambda m: " ".join(filter(None, m.groups())) + " ", t)
     for nome in sorted(GPUS, key=len, reverse=True):  # o mais específico primeiro ("5060 ti" antes de "5060")
         if re.search(r"\b" + re.escape(nome) + r"\b", t2):
-            return {"tipo": "gpu", "modelo": nome.upper().replace("RX", "RX").replace(" TI", " Ti"), "consumo": GPUS[nome]}
-    return {"tipo": "gpu", "modelo": None, "consumo": None}
+            return {"tipo": "gpu", "modelo": nome.upper().replace("RX", "RX").replace(" TI", " Ti"), "chave": nome,
+                    "consumo": GPUS[nome]}
+    return {"tipo": "gpu", "modelo": None, "chave": None, "consumo": None}
 
 
 def _fonte(t):
@@ -203,6 +205,12 @@ def resumo_specs(titulo, categoria):
 
 
 # ------------------------------------------------------------------ verificação
+def consumo_estimado(cpu_w, gpu_w):
+    """(consumo total estimado, fonte recomendada) em watts. O resto do PC conta ~75W."""
+    total = (cpu_w or 65) + (gpu_w or 0) + 75  # placa-mãe, memória, SSD, ventoinhas
+    return total, int(math.ceil(total * 1.5 / 50) * 50)
+
+
 def verificar(itens):
     """itens: lista de {titulo, categoria}. Retorna lista de {nivel: erro|aviso|info|ok, msg}."""
     pecas = []
@@ -280,8 +288,7 @@ def verificar(itens):
         if gpus and gpu_w is None:
             add("info", "Não reconheci o modelo da placa de vídeo, então o cálculo da fonte não inclui ela.", gpus[0]["idx"])
             gpu_w = 0
-        total = cpu_w + (gpu_w or 0) + 75  # placa-mãe, memória, SSD, ventoinhas
-        recomendado = int(math.ceil(total * 1.5 / 50) * 50)
+        total, recomendado = consumo_estimado(cpu_w, gpu_w)
         if f["watts"] < total:
             add("erro", f"Consumo estimado ~{total}W, e a fonte tem só {f['watts']}W.", f["idx"])
         elif f["watts"] < recomendado:

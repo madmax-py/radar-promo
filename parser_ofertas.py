@@ -9,12 +9,15 @@ import unicodedata
 from urllib.parse import urlparse
 
 # ---------------------------------------------------------------- preço
-_NUM = r"(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?|\d+\.\d{1,2})"
+_NUM = (r"(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?!\d)"     # formato americano: 2,239.99 ou 4,537
+         r"|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?|\d+\.\d{1,2})")
 RE_PRECO = re.compile(r"R\$\s*" + _NUM, re.I)
-RE_DE_POR = re.compile(r"\bde\s*R\$\s*" + _NUM + r".{0,15}?\bpor\s*R\$\s*" + _NUM, re.I)
+RE_DE_POR = re.compile(r"\bde\W{0,3}R\$\s*" + _NUM + r"[\s\S]{0,25}?\bpor\b\W{0,8}R\$\s*" + _NUM, re.I)  # "De: R$ 1.799 \n Por: R$ 1.169"
 
 
 def _num(s: str) -> float:
+    if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", s):  # 2,239.99 (vírgula separando o milhar)
+        return float(s.replace(",", ""))
     if "," in s:                       # 1.069,99 ou 249,99
         return float(s.replace(".", "").replace(",", "."))
     if re.fullmatch(r"\d{1,3}(\.\d{3})+", s):  # 2.663
@@ -43,6 +46,50 @@ def extrair_preco(texto: str):
     candidatos.sort(key=lambda c: c[0])
     _, preco, forma = candidatos[0]
     return preco, None, forma
+
+
+RE_EM_X = re.compile(r"R\$\s*" + _NUM + r"\s*em\s*(?:at[eé]\s*)?(\d{1,2})\s*x", re.I)   # R$ 3830 em 10x
+RE_X_DE = re.compile(r"\b(\d{1,2})[ \t]*x[ \t]*(?:de[ \t]*)?R\$[ \t]*" + _NUM, re.I)                     # 12x de R$ 67,65
+
+
+def extrair_parcelado(texto: str):
+    """Valor total parcelado no cartão escrito no post: (total, parcelas) ou (None, None).
+
+    Formatos: "R$ 3830 em 10x sem juros", "Ou Parcelado R$ 352,93", "12x de R$ 67,65"."""
+    m = RE_EM_X.search(texto)
+    if m:
+        return _num(m.group(1)), int(m.group(2))
+    m = RE_X_DE.search(texto)
+    if m and int(m.group(1)) > 1:
+        n = int(m.group(1))
+        return round(n * _num(m.group(2)), 2), n
+    for linha in texto.splitlines():
+        if "parcelado" in linha.lower():
+            p = RE_PRECO.search(linha)
+            if p:
+                return _num(p.group(1)), None
+    return None, None
+
+
+# Desconto do Pix nas lojas que anunciam o preço do Pix. Conferido nos sites em nov/2026:
+# cartão = Pix / 0,85 na KaBuM, Pichau e Terabyte (em até 10–12x sem juros).
+DESCONTO_PIX = {"KaBuM": 0.15, "Pichau": 0.15, "Terabyte": 0.15}
+
+
+def estimar_parcelado(preco, forma, loja, parcelado_post=None):
+    """(valor parcelado, estimado?). Usa o valor do post quando existe; senão estima pela loja.
+
+    Nas outras lojas (Mercado Livre, Shopee, AliExpress...) o preço do post costuma ser o mesmo no cartão."""
+    if preco is None:
+        return None, True
+    if parcelado_post:
+        return parcelado_post, False
+    if forma == "parcelado":
+        return preco, False
+    desconto = DESCONTO_PIX.get(loja)
+    if desconto:
+        return round(preco / (1 - desconto), 2), True
+    return preco, True
 
 
 def _forma(linha: str):
@@ -164,6 +211,9 @@ def interpretar(texto: str, links=None, loja_padrao=None) -> dict:
     links = list(dict.fromkeys((links or []) + RE_URL.findall(texto)))
     titulo = extrair_titulo(texto)
     preco, antigo, forma = extrair_preco(texto)
+    parcelado, parcelas = extrair_parcelado(texto)
+    if parcelado is not None and preco is not None and not preco <= parcelado <= preco * 1.5:
+        parcelado, parcelas = None, None   # leitura errada (ex.: valor de uma parcela só); melhor não mostrar
     # o "link do produto" costuma ser o último link; o primeiro às vezes é página de cupons
     link_produto = None
     for linha_idx, linha in enumerate(texto.splitlines()):
@@ -178,6 +228,8 @@ def interpretar(texto: str, links=None, loja_padrao=None) -> dict:
         "titulo": titulo,
         "preco": preco,
         "preco_antigo": antigo,
+        "preco_parcelado": parcelado,
+        "parcelas": parcelas,
         "forma_pagamento": forma,
         "cupom": extrair_cupom(texto),
         "loja": detectar_loja([link_produto] + links if link_produto else links, loja_padrao),

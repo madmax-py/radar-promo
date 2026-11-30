@@ -1,9 +1,14 @@
 [
-  {"username": "Fraguas84Oficial",    "nome": "Fraguas84 Promoções",  "loja_padrao": null},
-  {"username": "pichauofertas",       "nome": "Pichau Ofertas",       "loja_padrao": "Pichau"},
-  {"username": "terabyteshopoficial", "nome": "Terabyte Shop",        "loja_padrao": "Terabyte"},
-  {"username": "ofertaskabum",        "nome": "KaBuM! Ofertas",       "loja_padrao": "KaBuM"},
-  {"username": "peperaiohardware",    "nome": "Peperaio Hardware",    "loja_padrao": null},
-  {"username": "guigatudo",           "nome": "Promoções do Guiga",   "loja_padrao": null},
-  {"username": "cupons_desconto",     "nome": "Promobit",             "loja_padrao": null}
+  {"username": "Fraguas84Oficial",    "nome": "Fraguas84 Promoções",           "loja_padrao": null},
+  {"username": "pichauofertas",       "nome": "Pichau Ofertas",                "loja_padrao": "Pichau"},
+  {"username": "terabyteshopoficial", "nome": "Terabyte Shop",                 "loja_padrao": "Terabyte"},
+  {"username": "ofertaskabum",        "nome": "KaBuM! Ofertas",                "loja_padrao": "KaBuM"},
+  {"username": "peperaiohardware",    "nome": "Peperaio Hardware",             "loja_padrao": null},
+  {"username": "guigatudo",           "nome": "Promoções do Guiga",            "loja_padrao": null},
+  {"username": "cupons_desconto",     "nome": "Promobit",                      "loja_padrao": null},
+  {"username": "meupcnet",            "nome": "MEUPC.NET Ofertas",             "loja_padrao": null},
+  {"username": "promobit",            "nome": "Ofertas PC Gamer Hardware",     "loja_padrao": null},
+  {"username": "hardwareofertas",     "nome": "Só Promo de Hardware (CMDIAS)", "loja_padrao": null},
+  {"username": "pelandobr",           "nome": "Pelando",                       "loja_padrao": null},
+  {"username": "boletando",           "nome": "Boletando",                     "loja_padrao": null}
 ]

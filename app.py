@@ -4,7 +4,9 @@ import unicodedata
 from flask import Flask, jsonify, request, send_from_directory
 
 import banco
+import montador
 from compat import nivel_com, resumo_specs, verificar
+from parser_ofertas import estimar_parcelado
 
 app = Flask(__name__, static_folder="static")
 
@@ -65,6 +67,8 @@ def ofertas():
     pc = _ler_pc(a.get("pc"))
     for r in linhas:
         r.pop("texto", None)
+        r["preco_parcelado"], r["parcelado_estimado"] = estimar_parcelado(
+            r["preco"], r["forma_pagamento"], r["loja"], r["preco_parcelado"])
         r["specs"] = resumo_specs(r["titulo"] or "", r["categoria"] or "")
         # compatibilidade com as peças do "Meu PC" (quando a página manda a lista)
         r["compat"] = nivel_com(pc, {"titulo": r["titulo"], "categoria": r["categoria"]}) if pc else None
@@ -88,10 +92,36 @@ def compat():
                     "specs": [resumo_specs(i["titulo"], i["categoria"]) for i in itens]})
 
 
+@app.post("/api/imagens")
+def imagens():
+    """Foto mais recente de cada título (para peças do Meu PC salvas antes de guardarmos a imagem)."""
+    titulos = [str(t) for t in (request.get_json(silent=True) or {}).get("titulos", [])][:30]
+    con, mapa = db(), {}
+    for t in titulos:
+        r = con.execute("SELECT imagem FROM ofertas WHERE titulo = ? AND imagem IS NOT NULL ORDER BY data DESC LIMIT 1",
+                        (t,)).fetchone()
+        if r:
+            mapa[t] = r[0]
+    return jsonify(mapa)
+
+
+@app.get("/api/montar")
+def montar():
+    a = request.args
+    try:
+        orcamento, dias = float(a.get("orcamento", 0)), int(a.get("dias", 7))
+    except ValueError:
+        return jsonify({"ok": False, "erro": "Orçamento ou período inválido."}), 400
+    if orcamento <= 0 or not 1 <= dias <= 365:
+        return jsonify({"ok": False, "erro": "Informe um orçamento e um período entre 1 e 365 dias."}), 400
+    return jsonify(montador.montar(db(), orcamento, dias, com_gpu=a.get("gpu", "1") == "1",
+                                   parcelado=a.get("parcelado") == "1"))
+
+
 @app.get("/api/historico")
 def historico():
     chave = request.args.get("chave", "")
-    sql = "SELECT data, preco, loja, canal, link, cupom FROM ofertas WHERE chave = ? ORDER BY data"
+    sql = "SELECT data, preco, loja, canal, link, link_direto, cupom FROM ofertas WHERE chave = ? ORDER BY data"
     return jsonify([dict(r) for r in db().execute(sql, (chave,))])
 
 
