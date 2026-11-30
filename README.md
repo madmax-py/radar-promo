@@ -1,3 +1,82 @@
-# Radar de Promoções (Next.js + PostgreSQL)
+# 📡 Radar de Promoções (Next.js + PostgreSQL)
 
-Veja o [LEIA-ME.md](LEIA-ME.md).
+Junta as ofertas de vários canais de promoção do Telegram num site de busca, com filtros, histórico de preço, o carrinho "Meu PC" com verificação de compatibilidade e o montador automático.
+
+> **Versão 1 em Python:** o projeto começou em Python (Flask + SQLite). Essa versão está guardada na tag
+> [`v1-python`](../../tree/v1-python). A reescrita em TypeScript foi conferida contra ela: nos 7.538 posts reais,
+> o parser dá o mesmo resultado em 7.535, e o montador escolhe as mesmas peças.
+> Os detalhes estão em [`docs/ESTUDO-TECNICO.md`](docs/ESTUDO-TECNICO.md).
+
+O que mudou em relação à versão em Python:
+
+- **Contas com login** (e-mail e senha). O Meu PC, os alertas e as preferências ficam salvos no Postgres, por conta, e não mais no navegador.
+- **Tela de Canais** (botão 📡 Canais): você cola o link de um canal do Telegram, vê uma prévia do que o site consegue ler e adiciona o canal ao catálogo. O canal vale para todas as contas.
+- **PostgreSQL** no lugar do SQLite.
+
+## Como rodar
+
+Você precisa do **Node.js 22+** e de um **PostgreSQL** rodando.
+
+1. Crie o banco: `createdb radar_promo`
+2. Copie `.env.exemplo` para `.env.local` e ajuste o `DATABASE_URL`.
+3. Rode `./iniciar.sh` (Linux/Mac) ou dê dois cliques em `iniciar.bat` (Windows).
+   - Ele instala as dependências, cria as tabelas (com os 12 canais iniciais), gera o build e sobe o **site** em http://localhost:3000 e o **coletor**, que busca ofertas a cada 15 minutos.
+4. Abra o site e clique em **Criar conta**. A **primeira conta criada vira administradora**.
+
+Para desenvolver, rode cada parte num terminal:
+
+```bash
+npm run dev                       # site em http://localhost:3000, recarrega sozinho
+npm run coletor -- --loop 15      # coletor
+npm test                          # testes (parser, compatibilidade, links, montador, leitura do Telegram)
+```
+
+### Trazer as ofertas da versão em Python
+
+```bash
+npm run db:importar -- ofertas.db
+```
+
+O `ofertas.db` nunca foi versionado (ele está no `.gitignore`), então use a cópia local que a v1 gerou. O script só lê o arquivo SQLite, e pode rodar de novo sem duplicar nada.
+
+## Canais do Telegram
+
+- Aceita `https://t.me/canal`, `t.me/s/canal` ou `@canal`.
+- Antes de salvar, o site abre `t.me/s/<canal>` e mostra quantas das últimas mensagens viraram oferta com preço. Ele não adiciona:
+  - canal sem prévia pública
+  - canal repetido
+  - canal em que nenhuma mensagem tem preço
+- Logo depois de adicionar, roda uma primeira coleta (~100 mensagens) em segundo plano. Daí em diante, o coletor cuida dele.
+- **Loja padrão**: para canais de uma loja só (ex.: Pichau Ofertas), é a loja usada quando o link do post não deixa claro de onde é.
+- **Quem pode mexer**: quem adicionou o canal, ou o admin, pode renomear, pausar e remover. Ao remover, dá para apagar também as ofertas (e o histórico de preço) que vieram dele. Qualquer conta pode clicar em "Coletar" para buscar as mensagens mais recentes na hora.
+
+## Coletor
+
+```bash
+npm run coletor                       # coleta uma vez
+npm run coletor -- --paginas 20       # vai mais fundo no histórico (20 páginas ≈ 400 mensagens/canal)
+npm run coletor -- --loop 15          # fica rodando, coletando a cada 15 minutos
+npm run coletor -- --links-diretos    # só troca os links de afiliado que faltam pelo link direto da loja
+```
+
+## Onde fica cada coisa
+
+| Arquivo | O que faz |
+|---|---|
+| `src/lib/parser.ts` | lê preço, cupom, loja e categoria do texto do post |
+| `src/lib/compat.ts` | compatibilidade entre as peças (tabelas de chipset e de consumo das placas de vídeo) |
+| `src/lib/montador.ts` | montador automático (tabelas `DESEMPENHO_GPU`, `DESEMPENHO_CPU` e `PRECO_MINIMO`) |
+| `src/lib/links.ts` | troca o link de afiliado pelo link direto da loja |
+| `src/lib/telegram.ts`, `src/lib/coletor.ts` | leitura da prévia `t.me/s` e coleta |
+| `src/lib/auth.ts` | contas e sessões (cookie httpOnly; no banco fica só o hash do token) |
+| `src/app/api/*` | API usada pela página |
+| `src/components/*` | interface (React) |
+| `db/schema.sql` | tabelas do Postgres |
+
+Para adicionar um modelo novo de peça, edite as tabelas em `compat.ts`/`montador.ts` e rode `npm test`.
+
+## Segurança
+
+- Senhas guardadas com bcrypt. Cada e-mail tem no máximo 10 tentativas de login a cada 15 minutos.
+- O cookie de sessão é `Secure` quando roda com `npm start`. Se você abrir o site pelo IP da rede (ex.: `http://192.168.0.10:3000`) sem HTTPS, o login não grava o cookie. Para uso só na rede de casa, coloque `COOKIE_INSEGURO=1` no `.env.local`.
+- Para colocar na internet, use HTTPS (proxy reverso) e um Postgres com senha.
