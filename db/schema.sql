@@ -1,0 +1,71 @@
+-- Esquema do Radar de Promoções. Pode rodar quantas vezes quiser (npm run db:migrar).
+
+-- ------------------------------------------------------------ usuários e sessões
+CREATE TABLE IF NOT EXISTS usuarios (
+    id          SERIAL PRIMARY KEY,
+    email       TEXT NOT NULL,
+    nome        TEXT NOT NULL,
+    senha_hash  TEXT NOT NULL,
+    admin       BOOLEAN NOT NULL DEFAULT FALSE,   -- o primeiro cadastro vira admin (gerencia todos os canais)
+    criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS usuarios_email ON usuarios (lower(email));
+
+CREATE TABLE IF NOT EXISTS sessoes (
+    token_hash  TEXT PRIMARY KEY,                 -- sha256 do token do cookie (o token em si não fica no banco)
+    usuario_id  INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expira_em   TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessoes_usuario ON sessoes (usuario_id);
+
+-- o que antes ficava no localStorage: Meu PC, alertas, filtros e a última visita
+CREATE TABLE IF NOT EXISTS dados_usuario (
+    usuario_id     INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+    meu_pc         JSONB NOT NULL DEFAULT '[]',
+    alertas        JSONB,
+    prefs          JSONB NOT NULL DEFAULT '{}',
+    ultima_visita  TIMESTAMPTZ,
+    atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ------------------------------------------------------------ canais do Telegram
+CREATE TABLE IF NOT EXISTS canais (
+    id             SERIAL PRIMARY KEY,
+    username       TEXT NOT NULL,                 -- t.me/<username>
+    nome           TEXT NOT NULL,
+    loja_padrao    TEXT,                          -- loja usada quando o post não deixa claro (canal de uma loja só)
+    ativo          BOOLEAN NOT NULL DEFAULT TRUE,
+    criado_por     INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    criado_em      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ultima_coleta  TIMESTAMPTZ,
+    ultimo_erro    TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS canais_username ON canais (lower(username));
+
+-- ------------------------------------------------------------ ofertas (uma linha por mensagem)
+CREATE TABLE IF NOT EXISTS ofertas (
+    canal           TEXT NOT NULL,                -- username do canal
+    msg_id          INTEGER NOT NULL,
+    data            TIMESTAMPTZ NOT NULL,
+    texto           TEXT NOT NULL,
+    titulo          TEXT,
+    titulo_busca    TEXT,                         -- título em minúsculas e sem acento, para a busca
+    preco           DOUBLE PRECISION,
+    preco_antigo    DOUBLE PRECISION,
+    preco_parcelado DOUBLE PRECISION,             -- total no cartão, quando o post informa
+    parcelas        INTEGER,
+    forma_pagamento TEXT,
+    cupom           TEXT,
+    loja            TEXT,
+    categoria       TEXT,
+    link            TEXT,
+    link_direto     TEXT,                         -- link da loja sem afiliado (preenchido pelo coletor)
+    imagem          TEXT,
+    chave           TEXT,
+    PRIMARY KEY (canal, msg_id)
+);
+CREATE INDEX IF NOT EXISTS ofertas_data  ON ofertas (data);
+CREATE INDEX IF NOT EXISTS ofertas_chave ON ofertas (chave);
+CREATE INDEX IF NOT EXISTS ofertas_cat   ON ofertas (categoria);
+CREATE INDEX IF NOT EXISTS ofertas_link_pendente ON ofertas (link) WHERE link_direto IS NULL;

@@ -1,0 +1,116 @@
+/** Consultas de ofertas (o que o app.py fazia). */
+import { nivelCom, resumoSpecs, verificar, type ItemPC } from "./compat";
+import { query } from "./db";
+import type { LinhaOferta } from "./montador";
+import { estimarParcelado } from "./parser";
+import { semAcento } from "./texto";
+
+// Categorias que entram na seção "Hardware" (na ordem em que aparecem no site)
+export const HARDWARE = ["Placa de vídeo", "Processador", "Kit CPU + placa", "Placa-mãe", "Memória RAM",
+  "SSD / HD", "Fonte", "Gabinete", "Cooler"];
+
+const COLUNAS = `o.canal, o.msg_id, o.data, o.titulo, o.preco, o.preco_antigo, o.preco_parcelado, o.parcelas,
+  o.forma_pagamento, o.cupom, o.loja, o.categoria, o.link, o.link_direto, o.imagem, o.chave`;
+
+export function lerPc(bruto: unknown): ItemPC[] {
+  try {
+    const itens = typeof bruto === "string" ? JSON.parse(bruto) : bruto;
+    if (!Array.isArray(itens)) return [];
+    return itens.slice(0, 30).map((i) => ({ titulo: String(i?.titulo ?? ""), categoria: String(i?.categoria ?? "") }));
+  } catch {
+    return [];
+  }
+}
+
+const escaparLike = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
+
+export async function buscarOfertas(a: URLSearchParams) {
+  const where = ["o.preco IS NOT NULL"];
+  const params: unknown[] = [];
+  const p = (v: unknown) => {
+    params.push(v);
+    return `$${params.length}`;
+  };
+  for (const palavra of semAcento(a.get("q") ?? "").split(/\s+/).filter(Boolean)) {
+    where.push(`o.titulo_busca LIKE ${p(`%${escaparLike(palavra)}%`)}`);
+  }
+  if (a.get("grupo") === "hardware") where.push(`o.categoria = ANY(${p(HARDWARE)})`);
+  if (a.get("desde")) where.push(`o.data > ${p(a.get("desde"))}::timestamptz`); // só o que chegou depois (alertas)
+  for (const campo of ["categoria", "loja", "canal"] as const) {
+    if (a.get(campo)) where.push(`o.${campo} = ${p(a.get(campo))}`);
+  }
+  const n = (k: string) => {
+    const v = parseFloat(a.get(k) ?? "");
+    return Number.isFinite(v) ? v : null;
+  };
+  if (n("min") != null) where.push(`o.preco >= ${p(n("min"))}`);
+  if (n("max") != null) where.push(`o.preco <= ${p(n("max"))}`);
+  const dias = parseInt(a.get("dias") ?? "", 10);
+  if (dias > 0) where.push(`o.data >= now() - make_interval(days => ${p(dias)})`);
+  const ordem = ({ preco: "o.preco ASC", desconto: "(o.preco_antigo - o.preco) DESC NULLS LAST" } as Record<string, string>)[
+    a.get("ordem") ?? ""] ?? "o.data DESC";
+  const limite = Math.min(parseInt(a.get("limite") ?? "120", 10) || 120, 500);
+
+  const linhas = await query<LinhaOferta & { menor_historico: number; vezes: number }>(
+    `SELECT ${COLUNAS},
+            (SELECT MIN(preco) FROM ofertas h WHERE h.chave = o.chave) AS menor_historico,
+            (SELECT COUNT(*)::int FROM ofertas h WHERE h.chave = o.chave) AS vezes
+     FROM ofertas o WHERE ${where.join(" AND ")}
+     ORDER BY ${ordem} LIMIT ${p(limite)}`,
+    params,
+  );
+  const pc = lerPc(a.get("pc"));
+  let saida = linhas.map((r) => {
+    const [parc, estimado] = estimarParcelado(r.preco, r.forma_pagamento, r.loja, r.preco_parcelado);
+    return {
+      ...r,
+      preco_parcelado: parc,
+      parcelado_estimado: estimado,
+      specs: resumoSpecs(r.titulo ?? "", r.categoria ?? ""),
+      // compatibilidade com as peças do "Meu PC" (quando a página manda a lista)
+      compat: pc.length ? nivelCom(pc, { titulo: r.titulo ?? "", categoria: r.categoria ?? "" }) : null,
+    };
+  });
+  if (pc.length && a.get("so_compat")) saida = saida.filter((r) => r.compat !== "erro");
+  return saida;
+}
+
+/**
+ * Tudo sobre um produto para o modal de detalhes: a oferta clicada (com o texto do post),
+ * todas as vezes que o mesmo produto apareceu (outras lojas e canais) e a compatibilidade com o Meu PC.
+ */
+export async function detalheProduto(canal: string, msgId: number, pc: ItemPC[]) {
+  const linha = await query<LinhaOferta & { texto: string }>(
+    `SELECT ${COLUNAS}, o.texto FROM ofertas o WHERE o.canal=$1 AND o.msg_id=$2`,
+    [canal, msgId],
+  );
+  const o = linha[0];
+  if (!o) return null;
+  const historico = await query<LinhaOferta>(
+    `SELECT ${COLUNAS} FROM ofertas o WHERE o.chave=$1 AND o.preco IS NOT NULL ORDER BY o.data`,
+    [o.chave],
+  );
+  const comParcelado = <T extends LinhaOferta>(r: T) => {
+    const [parc, estimado] = estimarParcelado(r.preco, r.forma_pagamento, r.loja, r.preco_parcelado);
+    return { ...r, preco_parcelado: parc, parcelado_estimado: estimado };
+  };
+  const item = { titulo: o.titulo ?? "", categoria: o.categoria ?? "" };
+  // só o que diz respeito a esta peça (o índice dela é o último da lista)
+  const compat = pc.length ? verificar([...pc, item]).filter((r) => r.itens.includes(pc.length)) : null;
+  return {
+    oferta: { ...comParcelado(o), specs: resumoSpecs(item.titulo, item.categoria), compat: pc.length ? nivelCom(pc, item) : null },
+    historico: historico.map(comParcelado),
+    compat,
+  };
+}
+
+/** Ofertas do período para o montador. */
+export async function ofertasDoPeriodo(dias: number): Promise<LinhaOferta[]> {
+  const linhas = await query<LinhaOferta>(
+    `SELECT ${COLUNAS} FROM ofertas o
+     WHERE o.preco IS NOT NULL AND o.link IS NOT NULL AND o.data >= now() - make_interval(days => $1)
+     ORDER BY o.data DESC`,
+    [dias],
+  );
+  return linhas.map((r) => ({ ...r, data: new Date(r.data).toISOString() }));
+}
