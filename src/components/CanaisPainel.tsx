@@ -69,7 +69,7 @@ export function CanaisPainel({ logado, onPedirLogin, onFechar, onMudou }: {
     <>
       <div className="p-topo"><h2><Ic n="antena" />Canais do Telegram</h2><Fechar onClick={onFechar} /></div>
       <p className="desc">
-        O coletor lê a prévia pública <code>t.me/s/&lt;canal&gt;</code> de cada canal desta lista a cada 15 minutos.
+        O coletor lê a prévia pública <code>t.me/s/&lt;canal&gt;</code> de cada canal desta lista a cada hora.
         Adicione canais de promoção para enriquecer o catálogo: a lista vale para todas as contas.
       </p>
       {logado ? (

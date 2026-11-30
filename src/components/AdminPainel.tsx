@@ -12,8 +12,8 @@ import { Login } from "./Login";
 import { Shimmer } from "./Pecas";
 import { api, quando } from "./util";
 
-/** Coleta mais antiga que isso indica que o workflow do GitHub parou (ele roda a cada 15 min). */
-const COLETA_ATRASADA_MIN = 60;
+/** Coleta mais antiga que isso indica que o workflow do GitHub parou (ele roda a cada hora, e o GitHub às vezes atrasa). */
+const COLETA_ATRASADA_MIN = 150;
 
 const mb = (b: number) => (b / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: b < 10 * 1024 * 1024 ? 1 : 0 }) + " MB";
 const kb = (b: number) => (b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + " KB" : mb(b));
@@ -138,7 +138,7 @@ function Uso({ l, onColetou }: { l: Limites; onColetou: () => void }) {
           <p className="adm-sub">
             {atrasado
               ? <>Passou de {COLETA_ATRASADA_MIN} min sem coleta. Veja abaixo se o agendamento do GitHub continua ligado{actions && <> ou abra <a href={actions} target="_blank" rel="noreferrer">a aba Actions</a></>}.</>
-              : <>Última coleta dos {coletor.ativos} canais ativos. Roda a cada 15 min{actions && <> · <a href={actions} target="_blank" rel="noreferrer">ver execuções</a></>}.</>}
+              : <>Última coleta dos {coletor.ativos} canais ativos. Roda a cada hora{actions && <> · <a href={actions} target="_blank" rel="noreferrer">ver execuções</a></>}.</>}
           </p>
           {coletor.com_erro.length > 0 && (
             <p className="adm-sub adm-atencao"><Ic n="aviso" /> Com erro na última coleta: {coletor.com_erro.join(", ")}</p>
@@ -293,7 +293,7 @@ function ColetorGithub({ onTerminou }: { onTerminou: () => void }) {
       pedidoEm.current = Date.now();
       setEsperando(true);
       setAviso("Pedido enviado. O GitHub leva alguns segundos para começar, e a coleta dura 1 ou 2 minutos.");
-    } else setAviso("Agendamento religado. O coletor volta a rodar a cada 15 minutos.");
+    } else setAviso("Agendamento religado. O coletor volta a rodar a cada hora.");
     carregar();
   }
 

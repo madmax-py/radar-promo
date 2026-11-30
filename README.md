@@ -60,7 +60,7 @@ npm run coletor -- --loop 15          # fica rodando, coletando a cada 15 minuto
 npm run coletor -- --links-diretos    # só troca os links de afiliado que faltam pelo link direto da loja
 ```
 
-Em produção, o coletor roda no GitHub Actions a cada 15 minutos (`.github/workflows/coletor.yml`, com o secret `DATABASE_URL`).
+Em produção, o coletor roda no GitHub Actions a cada hora (no minuto 17) (`.github/workflows/coletor.yml`, com o secret `DATABASE_URL`).
 
 ## Painel de admin
 
