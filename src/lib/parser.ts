@@ -5,6 +5,7 @@
  *   "R$ 1259", "R$1.069,99", "R$ 2.663 no PIX com cupom: XYZ",
  *   "De R$ 999 por R$ 799", "Oferta a partir de R$249,99" / "Ou Parcelado R$279,99".
  */
+import banlist from "../../db/banlist-hardware.json";
 import { arred, linhas, semAcento, unicos, urlparse } from "./texto";
 
 export type Forma = "pix" | "avista" | "parcelado" | null;
@@ -165,8 +166,8 @@ export function detectarLoja(links: string[], lojaPadrao: string | null = null):
 }
 
 // ---------------------------------------------------------------- categoria
-const PLACA_MAE = "placa[\\s\\-]*m[ae]e|motherboard|\\b[abhxz]\\d{3}m?\\b";
-const CPU = "processador|ryzen\\s*\\d\\s*\\d{4}|core\\s*i[3579]|core\\s*ultra|\\bi[3579][\\s\\-]\\d{4,5}";
+const PLACA_MAE = "placa[\\s\\-]*m[ae]e|motherboard|\\b[abhxz]\\d{3}m?\\b|\\bx[79]9\\b";
+const CPU = "processador|ryzen\\s*\\d\\s*\\d{4}|core\\s*i[3579]|core\\s*ultra|\\bi[3579][\\s\\-]\\d{4,5}|\\bxeon\\b";
 const CATEGORIAS: [string, string][] = [
   // ordem importa: a primeira que bater vence
   ["Outros", "notebook|tablet|smartphone|celular|galaxy\\s*(a|s|z)\\d|iphone|smart\\s*tv|\\btv\\b|console|xbox\\s*ally|playstation\\s*5|ps5\\s*(slim|pro)?\\s*(console)?$"],
@@ -188,9 +189,33 @@ const CATEGORIAS: [string, string][] = [
 // o texto já chega sem acento e em minúsculas, então o \b ASCII se comporta como no Python
 const CATS = CATEGORIAS.map(([nome, rx]) => [nome, new RegExp(rx, "i")] as const);
 
+/** Categorias que entram na seção "Hardware" do site (na ordem em que aparecem). */
+export const HARDWARE = ["Placa de vídeo", "Processador", "Kit CPU + placa", "Placa-mãe", "Memória RAM",
+  "SSD / HD", "Fonte", "Gabinete", "Cooler"];
+
+// ---------------------------------------------------------------- banlist (db/banlist-hardware.json)
+/** Termo da banlist → regex de palavra inteira; "*" vale qualquer sequência de letras/números. */
+function termoRx(termo: string): string {
+  const t = semAcento(termo).trim().replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  return `(?<![a-z0-9])${t.replace(/\*/g, "[a-z0-9]*").replace(/\s+/g, "\\s+")}(?![a-z0-9])`;
+}
+function rxDe(termos: unknown): RegExp | null {
+  const lista = (Array.isArray(termos) ? termos : []).map(String).filter((s) => s.trim());
+  return lista.length ? new RegExp(lista.map(termoRx).join("|"), "i") : null;
+}
+const BAN_TODAS = rxDe(banlist.todas);
+const BAN_CAT = new Map(Object.entries(banlist.por_categoria).map(([cat, termos]) => [cat, rxDe(termos)] as const));
+
+/** O termo da banlist que tira o título desta categoria de hardware (ou null). */
+export function banidoDe(categoria: string, titulo: string): string | null {
+  if (!HARDWARE.includes(categoria)) return null;
+  const t = semAcento(titulo);
+  return (BAN_TODAS?.exec(t) ?? BAN_CAT.get(categoria)?.exec(t))?.[0] ?? null;
+}
+
 export function categorizar(titulo: string): string {
   const t = semAcento(titulo);
-  for (const [nome, rx] of CATS) if (rx.test(t)) return nome;
+  for (const [nome, rx] of CATS) if (rx.test(t) && !banidoDe(nome, t)) return nome; // banida: segue para a próxima
   return "Outros";
 }
 

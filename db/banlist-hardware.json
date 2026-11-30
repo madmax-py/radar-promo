@@ -1,0 +1,33 @@
+{
+  "_leia_me": [
+    "Banlist da seção Hardware: termos que impedem uma oferta de cair nas categorias de hardware.",
+    "Quando o título bate numa categoria de hardware mas tem um termo daqui, essa categoria é pulada e o parser",
+    "continua procurando: um headset que parecia placa-mãe (H510) vira Periféricos; um celular vira Outros.",
+    "",
+    "- 'todas': vale para todas as categorias de hardware.",
+    "- 'por_categoria': só para aquela categoria (o nome tem que ser igual ao do site, ex.: \"SSD / HD\").",
+    "- Maiúsculas e acentos não importam. O termo precisa aparecer como palavra inteira: '5g' pega '5G',",
+    "  mas não 'D35G'. Use * para 'qualquer letra ou número': '*mah' pega '8500mAh' e '8500 mAh'.",
+    "- Depois de editar: as ofertas novas já saem certas. Para corrigir as que já estão no banco, rode",
+    "  'npm run recategorizar' (mostra o que muda) e 'npm run recategorizar -- --aplicar' (grava).",
+    "  Para o banco de produção, troque o .env.local pelo .env.supabase (veja o README)."
+  ],
+  "todas": [
+    "smartphone", "celular", "iphone", "ipad", "android", "tablet", "smartwatch", "relogio",
+    "xiaomi", "poco", "redmi", "realme", "motorola", "moto g", "moto e", "galaxy", "oneplus", "infinix", "tecno",
+    "5g", "versao global", "dimensity", "snapdragon", "helio", "exynos", "*mah",
+    "notebook", "laptop", "chromebook",
+    "headset", "fone", "mouse", "mousepad", "teclado", "webcam", "microfone", "cadeira"
+  ],
+  "por_categoria": {
+    "Processador": [],
+    "Placa-mãe": [],
+    "Kit CPU + placa": [],
+    "Placa de vídeo": [],
+    "Memória RAM": [],
+    "SSD / HD": ["dissipador", "heatsink", "gaveta", "case", "enclosure", "adaptador"],
+    "Fonte": [],
+    "Gabinete": [],
+    "Cooler": []
+  }
+}

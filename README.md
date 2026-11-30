@@ -84,8 +84,11 @@ Em `/admin` (botão **Admin** no topo, só para administradores):
 | `src/app/api/*` | API usada pela página |
 | `src/components/*` | interface (React) |
 | `db/schema.sql` | tabelas do Postgres |
+| `db/banlist-hardware.json` | termos que tiram uma oferta da seção Hardware (celular com "Processador" no título, headset com nome de chipset…) |
 
 Para adicionar um modelo novo de peça, edite as tabelas em `compat.ts`/`montador.ts` e rode `npm test`.
+
+Se aparecer na seção Hardware algo que não é peça de PC, adicione um termo em `db/banlist-hardware.json` (as instruções estão no próprio arquivo). As ofertas novas já saem na categoria certa; para corrigir as que já estão no banco, rode `npm run recategorizar` (só mostra o que muda) e depois `npm run recategorizar -- --aplicar`. No banco de produção: `npx tsx --env-file=.env.supabase scripts/recategorizar.ts --aplicar`.
 
 ## Segurança
 

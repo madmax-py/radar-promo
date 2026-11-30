@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { estimarParcelado, interpretar, type DadosOferta } from "@/lib/parser";
+import banlist from "../db/banlist-hardware.json";
+import { banidoDe, categorizar, estimarParcelado, HARDWARE, interpretar, type DadosOferta } from "@/lib/parser";
 
 const CASOS: [string, Partial<DadosOferta>][] = [
   ["Kit Upgrade Ryzen 7 5700X + Placa-Mãe A520\n\nR$ 1259\n\nLink do produto:\nhttps://aoferta.net/00429PVb-Terabyte\n\n(anuncio)",
@@ -63,4 +64,37 @@ test("estimativa do parcelado", () => {
   expect(estimarParcelado(299.99, null, "Pichau", 352.93)).toEqual([352.93, false]); // o do post tem prioridade
   expect(estimarParcelado(1806, "parcelado", "Mercado Livre")).toEqual([1806, false]);
   expect(estimarParcelado(500, null, "Shopee")).toEqual([500, true]);
+});
+
+describe("banlist da seção Hardware (db/banlist-hardware.json)", () => {
+  test.each([
+    ["Xiaomi Poco X8 Pro Max 5G, Versão Global, Processador Dimensity 9500s, Bateria 8500 mAh 256GB-512GB + 12GB RAM", "Outros"],
+    ["Headset Gamer Redragon H510-pro Zeus Rgb Wireless 7.1 53mm", "Periféricos"],
+    ["Headset Gamer Redragon Nireus, RGB, USB, 7.1 Surround, Drivers De 50mm, Black, H399-RGB", "Periféricos"],
+    ["Mouse - Cooler Master MM712 [50% OFF]", "Periféricos"],
+    ["Dissipador SSD M.2 2280 NVMe Delta-CN510 ARGB 5V 3 Pinos Aura Sync", "Outros"],
+    ["Cooler para Notebook Gamer com 6 fans", "Outros"],
+  ])("%s → %s", (titulo, cat) => {
+    expect(categorizar(titulo)).toBe(cat);
+  });
+
+  test.each([
+    ["Memória XPG Spectrix D35G, 8GB, RGB, DDR4, 3200 Mhz, CL16, Preto", "Memória RAM"], // "D35G" não é "5G"
+    ["Processador AMD Ryzen 7 5800X3D, 3.4GHz (4.5GHz Max Turbo), Cache 100MB, 8 Núcleos", "Processador"],
+    ["Fonte Cooler Master ATX 3.1 750W MWE Gold 750 V3 PFC Ativo 80 Plus Gold", "Fonte"],
+    ["Placa Mãe Gigabyte B760M D3HP DDR4 LGA 1700", "Placa-mãe"],
+    ["Kit X99 Soyo BSF 2.0 + Xeon 2682 V4 + 8GB DDR4, com suporte ao TPM MSI 14 pinos", "Kit CPU + placa"],
+    ["Processador Intel Xeon E5-2680 v4 LGA 2011-3", "Processador"],
+  ])("continua em hardware: %s → %s", (titulo, cat) => {
+    expect(categorizar(titulo)).toBe(cat);
+  });
+
+  test("toda categoria da banlist existe no site", () => {
+    for (const cat of Object.keys(banlist.por_categoria)) expect(HARDWARE).toContain(cat);
+  });
+
+  test("diz qual termo barrou", () => {
+    expect(banidoDe("Processador", "Xiaomi Poco X8 Processador Dimensity")).toBe("xiaomi");
+    expect(banidoDe("Monitor", "Monitor Xiaomi 27")).toBeNull(); // fora do hardware a banlist não vale
+  });
 });

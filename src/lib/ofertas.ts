@@ -2,12 +2,10 @@
 import { nivelCom, resumoSpecs, verificar, type ItemPC } from "./compat";
 import { query } from "./db";
 import type { LinhaOferta } from "./montador";
-import { estimarParcelado } from "./parser";
+import { estimarParcelado, HARDWARE } from "./parser";
 import { semAcento } from "./texto";
 
-// Categorias que entram na seção "Hardware" (na ordem em que aparecem no site)
-export const HARDWARE = ["Placa de vídeo", "Processador", "Kit CPU + placa", "Placa-mãe", "Memória RAM",
-  "SSD / HD", "Fonte", "Gabinete", "Cooler"];
+export { HARDWARE };
 
 const COLUNAS = `o.canal, o.msg_id, o.data, o.titulo, o.preco, o.preco_antigo, o.preco_parcelado, o.parcelas,
   o.forma_pagamento, o.cupom, o.loja, o.categoria, o.link, o.link_direto, o.imagem, o.chave`;

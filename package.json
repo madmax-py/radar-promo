@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:migrar": "tsx --env-file=.env.local scripts/migrar.ts",
     "db:importar": "tsx --env-file=.env.local scripts/importar-sqlite.ts",
-    "coletor": "tsx --env-file=.env.local scripts/coletor.ts"
+    "coletor": "tsx --env-file=.env.local scripts/coletor.ts",
+    "recategorizar": "tsx --env-file=.env.local scripts/recategorizar.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
