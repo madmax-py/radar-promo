@@ -60,7 +60,7 @@ npm run coletor -- --loop 15          # fica rodando, coletando a cada 15 minuto
 npm run coletor -- --links-diretos    # só troca os links de afiliado que faltam pelo link direto da loja
 ```
 
-Em produção, o coletor roda no GitHub Actions a cada hora (no minuto 17) (`.github/workflows/coletor.yml`, com o secret `DATABASE_URL`).
+Em produção, o coletor roda no GitHub Actions a cada 15 minutos (`.github/workflows/coletor.yml`, com o secret `DATABASE_URL`). O agendamento do próprio GitHub atrasa e às vezes nem dispara, então quem garante os 15 minutos é o `pg_cron` do Supabase, que chama o "Run workflow" pela API: rode uma vez o `db/agendar-coletor.sql` no SQL Editor do Supabase (as instruções estão no arquivo).
 
 ## Painel de admin
 

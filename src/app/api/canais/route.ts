@@ -43,6 +43,6 @@ export const POST = comLogin(async (req, u) => {
     [t.username, nome, loja, u.id],
   );
   if (!canal) return erro("Esse canal já está na lista.", 409);
-  after(() => coletarERegistrar(canal, 5)); // ~100 mensagens; depois o coletor segue de hora em hora
+  after(() => coletarERegistrar(canal, 5)); // ~100 mensagens; o coletor continua de 15 em 15 minutos
   return Response.json({ ok: true, canal });
 }, { limite: [20, 3600] });
