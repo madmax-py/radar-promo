@@ -593,3 +593,22 @@ a.sub .ic{width:12px;height:12px;vertical-align:-1px}
 .adm-email{font-size:12px;color:var(--sub)}
 .adm-acoes{display:inline-flex;gap:var(--s1);justify-content:flex-end}
 .adm-selo .ic{width:11px;height:11px;stroke-width:2.5}
+.adm-gh{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sombra);margin-bottom:var(--s4);overflow-x:auto}
+.adm-gh>.adm-sub{padding:0 var(--s4) var(--s3)}
+.adm-gh-vazio{padding:var(--s3) var(--s4)}
+.adm-gh-vazio .adm-sub{padding:0}
+.adm-gh-topo{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s4);flex-wrap:wrap}
+.adm-gh-topo h3{font-size:12px;font-weight:600;color:var(--sub);margin:0;text-transform:uppercase;letter-spacing:.04em}
+.adm-gh-acoes{margin-left:auto;display:flex;gap:var(--s2)}
+.adm-gh .adm-tabela{border-top:1px solid var(--line)}
+.adm-gh .adm-tabela a .ic{width:12px;height:12px;vertical-align:-1px}
+.adm-st{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap}
+.adm-st::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.adm-st.ok{color:var(--ok)}
+.adm-st.erro{color:var(--err)}
+.adm-st.fila{color:var(--warn)}
+.adm-st.rodando{color:var(--acc)}
+.adm-st.rodando::before{animation:adm-pulso 1.2s ease-in-out infinite}
+.adm-st.neutro{color:var(--sub)}
+@keyframes adm-pulso{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.adm-st.rodando::before{animation:none}}

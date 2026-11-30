@@ -1,9 +1,10 @@
 "use client";
 /** Painel de admin (/admin): contas e uso em relação aos limites dos planos grátis. */
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Usuario } from "@/lib/auth";
 import type { Limites, UsuarioAdmin } from "@/lib/admin";
+import type { EstadoColetor } from "@/lib/github";
 import { Ic, SpriteIcones } from "./Icones";
 import { Login } from "./Login";
 import { Shimmer } from "./Pecas";
@@ -92,7 +93,7 @@ function Painel({ eu }: { eu: Usuario }) {
         {falha && <p className="cmsg aviso"><Ic n="aviso" />{falha}</p>}
         {!dados ? !falha && <p className="carregando"><Shimmer texto="Carregando…" /></p> : (
           <>
-            <Uso l={dados.limites} />
+            <Uso l={dados.limites} onColetou={carregar} />
             <Usuarios lista={dados.usuarios} eu={eu} ocupado={ocupado} agir={agir} />
           </>
         )}
@@ -109,7 +110,7 @@ function Barra({ frac }: { frac: number }) {
   </div>;
 }
 
-function Uso({ l }: { l: Limites }) {
+function Uso({ l, onColetou }: { l: Limites; onColetou: () => void }) {
   const { banco, conexoes, coletor } = l;
   const atrasado = coletor.minutos == null || coletor.minutos > COLETA_ATRASADA_MIN;
   const actions = l.repo ? `https://github.com/${l.repo}/actions` : null;
@@ -133,7 +134,7 @@ function Uso({ l }: { l: Limites }) {
           <p className={`adm-num${atrasado ? " adm-ruim" : ""}`}>{coletor.ultima ? quando(coletor.ultima) : "nunca"}</p>
           <p className="adm-sub">
             {atrasado
-              ? <>Passou de {COLETA_ATRASADA_MIN} min sem coleta. O GitHub desliga o agendamento depois de 60 dias sem commits: confira {actions ? <a href={actions} target="_blank" rel="noreferrer">a aba Actions</a> : "a aba Actions do repositório"}.</>
+              ? <>Passou de {COLETA_ATRASADA_MIN} min sem coleta. Veja abaixo se o agendamento do GitHub continua ligado{actions && <> ou abra <a href={actions} target="_blank" rel="noreferrer">a aba Actions</a></>}.</>
               : <>Última coleta dos {coletor.ativos} canais ativos. Roda a cada 15 min{actions && <> · <a href={actions} target="_blank" rel="noreferrer">ver execuções</a></>}.</>}
           </p>
           {coletor.com_erro.length > 0 && (
@@ -147,6 +148,8 @@ function Uso({ l }: { l: Limites }) {
           <p className="adm-sub">Inclui as conexões internas do Supabase. O site passa pelo pooler, então raramente chega perto do máximo.</p>
         </article>
       </div>
+
+      <ColetorGithub onTerminou={onColetou} />
 
       <div className="adm-tabela-caixa">
         <table className="adm-tabela">
@@ -222,5 +225,131 @@ function Usuarios({ lista, eu, ocupado, agir }: {
         </table>
       </div>
     </section>
+  );
+}
+
+type RespColetor = ({ configurado: true } & EstadoColetor) | { configurado: false; repo: string | null };
+type Execucao = EstadoColetor["execucoes"][number];
+
+const STATUS: Record<string, [string, string]> = {
+  queued: ["Na fila", "fila"], pending: ["Na fila", "fila"], waiting: ["Na fila", "fila"], requested: ["Na fila", "fila"],
+  in_progress: ["Rodando", "rodando"], success: ["Ok", "ok"], failure: ["Falhou", "erro"], cancelled: ["Cancelada", "neutro"],
+  timed_out: ["Passou do tempo", "erro"], skipped: ["Pulada", "neutro"],
+};
+const statusDe = (x: Execucao) => STATUS[x.ativa ? x.status : (x.conclusao ?? "")] ?? [x.conclusao ?? x.status, "neutro"];
+const duracao = (s: number | null) => (s == null ? "—" : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
+
+/** Execuções do workflow do coletor no GitHub, com os botões "Rodar agora" e "Reativar". */
+function ColetorGithub({ onTerminou }: { onTerminou: () => void }) {
+  const [g, setG] = useState<RespColetor | null>(null);
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [esperando, setEsperando] = useState(false); // pediu para rodar e a execução ainda não apareceu
+  const ativasAntes = useRef<number[]>([]);
+  const pedidoEm = useRef(0);
+
+  const carregar = useCallback(() => {
+    api<RespColetor & { erro?: string }>("/api/admin/coletor").then((r) => {
+      if (r.erro) return setErro(r.erro);
+      setErro("");
+      setG(r);
+      if (!r.configurado) return;
+      const ativas = r.execucoes.filter((x) => x.ativa).map((x) => x.id);
+      // alguma execução que estava rodando terminou: atualiza "última coleta" e os números do banco
+      if (ativasAntes.current.some((id) => !ativas.includes(id))) {
+        onTerminou();
+        setAviso("");
+      }
+      ativasAntes.current = ativas;
+      if (pedidoEm.current) {
+        const apareceu = r.execucoes.some((x) => x.manual && new Date(x.criada).getTime() >= pedidoEm.current - 10_000);
+        if (apareceu || Date.now() - pedidoEm.current > 90_000) {
+          pedidoEm.current = 0;
+          setEsperando(false);
+        }
+      }
+    }).catch(() => setErro("Não consegui falar com o servidor."));
+  }, [onTerminou]);
+  useEffect(carregar, [carregar]);
+
+  const rodando = !!g?.configurado && g.execucoes.some((x) => x.ativa);
+  useEffect(() => {
+    if (!rodando && !esperando) return;
+    const t = setInterval(carregar, 4000);
+    return () => clearInterval(t);
+  }, [rodando, esperando, carregar]);
+
+  async function acao(a: "rodar" | "reativar") {
+    setOcupado(true);
+    setErro("");
+    const r = await api<{ ok: boolean; erro?: string }>("/api/admin/coletor", { method: "POST", json: { acao: a } }).catch(() => null);
+    setOcupado(false);
+    if (!r?.ok) return setErro(r?.erro ?? "Não deu certo.");
+    if (a === "rodar") {
+      pedidoEm.current = Date.now();
+      setEsperando(true);
+      setAviso("Pedido enviado. O GitHub leva alguns segundos para começar, e a coleta dura 1 ou 2 minutos.");
+    } else setAviso("Agendamento religado. O coletor volta a rodar a cada 15 minutos.");
+    carregar();
+  }
+
+  if (!g) return erro ? <p className="cmsg aviso"><Ic n="aviso" />{erro}</p> : null;
+  if (!g.configurado) {
+    return (
+      <div className="adm-gh adm-gh-vazio">
+        <p className="adm-sub">
+          <strong>Rodar o coletor por aqui:</strong> crie um{" "}
+          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">token fine-grained</a>{" "}
+          só para o repositório {g.repo ?? "do projeto"}, com a permissão <em>Actions: Read and write</em>, e coloque no Vercel
+          como <code>GITHUB_TOKEN</code>. Depois, faça um Redeploy.
+        </p>
+      </div>
+    );
+  }
+
+  const ligado = g.estado === "active";
+  return (
+    <div className="adm-gh">
+      <div className="adm-gh-topo">
+        <h3>Execuções no GitHub</h3>
+        <span className={`adm-st ${ligado ? "ok" : "erro"}`}>{ligado ? "Agendamento ligado" : "Agendamento desligado"}</span>
+        <div className="adm-gh-acoes">
+          {!ligado && (
+            <button className="btn sm" disabled={ocupado} onClick={() => acao("reativar")}><Ic n="atualizar" />Reativar</button>
+          )}
+          <button className="btn sm pri" disabled={ocupado || !ligado || rodando || esperando} onClick={() => acao("rodar")}
+            title={rodando ? "Já tem uma execução rodando" : "Dispara o coletor agora no GitHub Actions"}>
+            {rodando || esperando ? <Shimmer texto="Coletando…" /> : <><Ic n="antena" />Rodar agora</>}
+          </button>
+        </div>
+      </div>
+      {!ligado && (
+        <p className="adm-sub adm-atencao"><Ic n="aviso" /> {g.estado === "disabled_inactivity"
+          ? "O GitHub desligou o agendamento porque o repositório ficou 60 dias sem commits."
+          : "O agendamento foi desligado no GitHub."} Enquanto estiver assim, as ofertas não são atualizadas.</p>
+      )}
+      {aviso && <p className="adm-sub">{aviso}</p>}
+      {erro && <p className="adm-sub adm-atencao"><Ic n="aviso" /> {erro}</p>}
+      {g.execucoes.length > 0 && (
+        <table className="adm-tabela">
+          <thead><tr><th>Status</th><th>Tipo</th><th>Quando</th><th className="dir">Duração</th><th className="dir">Log</th></tr></thead>
+          <tbody>
+            {g.execucoes.map((x) => {
+              const [rot, cls] = statusDe(x);
+              return (
+                <tr key={x.id}>
+                  <td><span className={`adm-st ${cls}`}>{rot}</span></td>
+                  <td>{x.manual ? "Manual" : "Agendada"}</td>
+                  <td className="num">{quando(x.criada)}</td>
+                  <td className="dir num">{x.ativa ? "—" : duracao(x.segundos)}</td>
+                  <td className="dir"><a href={x.url} target="_blank" rel="noreferrer">ver <Ic n="externo" /></a></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

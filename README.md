@@ -59,6 +59,16 @@ npm run coletor -- --loop 15          # fica rodando, coletando a cada 15 minuto
 npm run coletor -- --links-diretos    # só troca os links de afiliado que faltam pelo link direto da loja
 ```
 
+Em produção, o coletor roda no GitHub Actions a cada 15 minutos (`.github/workflows/coletor.yml`, com o secret `DATABASE_URL`).
+
+## Painel de admin
+
+Em `/admin` (botão **Admin** no topo, só para administradores):
+
+- **Uso dos planos grátis**: tamanho do banco em relação ao limite (500 MB, ou `LIMITE_BANCO_MB`), com previsão de quando enche, espaço por tabela, conexões e a hora da última coleta.
+- **Coletor no GitHub**: últimas execuções, botão **Rodar agora** e **Reativar** (o GitHub desliga o agendamento depois de 60 dias sem commit). Precisa da variável `GITHUB_TOKEN`: um token fine-grained só deste repositório, com a permissão *Actions: Read and write*. No Vercel o repositório é detectado sozinho; fora dele, informe `GITHUB_REPO=dono/repo`.
+- **Usuários**: última visita, sessões, Meu PC e canais de cada conta; dar ou tirar admin, encerrar sessões e excluir a conta.
+
 ## Onde fica cada coisa
 
 | Arquivo | O que faz |

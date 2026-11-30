@@ -1,5 +1,6 @@
 /** Dados do painel de admin: contas e uso em relação aos limites dos planos grátis. */
 import { query, um } from "./db";
+import { repoGithub } from "./github";
 
 /** Tamanho máximo do banco no plano grátis do Supabase. Dá para trocar com LIMITE_BANCO_MB. */
 const LIMITE_BANCO_MB = Number(process.env.LIMITE_BANCO_MB) || 500;
@@ -73,9 +74,7 @@ export async function limites() {
     tabelas: tamanhos.map((t) => ({ ...t, linhas: contagens?.[t.nome] ?? 0 })),
     conexoes: { abertas: banco?.conexoes ?? 0, max: banco?.max_conexoes ?? 0 },
     coletor: { ultima: coletor?.ultima ?? null, minutos: coletor?.minutos ?? null, ativos: coletor?.ativos ?? 0, com_erro: coletor?.com_erro ?? [] },
-    // o Vercel informa o repositório do deploy; serve para o link da aba Actions
-    repo: process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG
-      ? `${process.env.VERCEL_GIT_REPO_OWNER}/${process.env.VERCEL_GIT_REPO_SLUG}` : null,
+    repo: repoGithub(),
   };
 }
 
