@@ -1,7 +1,7 @@
 /** Ícones (traço 2px, grade 24). O sprite vai uma vez no topo da página; <Ic n="..."/> usa um deles. */
 export type NomeIcone =
   | "radar" | "busca" | "montar" | "sino" | "pc" | "cupom" | "hist" | "mais" | "trocar" | "x" | "ok" | "aviso" | "erro"
-  | "info" | "desce" | "dir" | "esq" | "caixa" | "antena" | "sair" | "atualizar" | "lixo" | "lapis" | "externo";
+  | "info" | "desce" | "dir" | "esq" | "caixa" | "antena" | "sair" | "atualizar" | "lixo" | "lapis" | "externo" | "escudo";
 
 export function Ic({ n, className = "ic" }: { n: NomeIcone; className?: string }) {
   return (
@@ -15,6 +15,7 @@ export function SpriteIcones() {
   return (
     <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
       <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" /><circle cx="12" cy="12" r="5.5" /><path d="M12 12 18.7 5.3" /><circle cx="12" cy="12" r="1" /></symbol>
+      <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /></symbol>
       <symbol id="i-busca" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></symbol>
       <symbol id="i-montar" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" /></symbol>
       <symbol id="i-sino" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></symbol>

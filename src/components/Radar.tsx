@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Usuario } from "@/lib/auth";
 import { AlertasPainel, alertasPadrao, notificar, passaFiltro } from "./AlertasPainel";
@@ -219,6 +220,11 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
               <button className="btn" id="btnpc" title="Meu PC" onClick={() => setGaveta(true)}>
                 <Ic n="pc" /><span className="rot">Meu PC</span><span className="q t-pop" key={pc.length}>{pc.length}</span>
               </button>
+              {usuario.admin && (
+                <Link className="btn" href="/admin" title="Painel de admin: contas e uso dos planos grátis">
+                  <Ic n="escudo" /><span className="rot">Admin</span>
+                </Link>
+              )}
               <button className="btn ico" title={`Sair (${usuario.nome} · ${usuario.email})`} aria-label="Sair" onClick={onSair}><Ic n="sair" /></button>
             </div>
           </div>

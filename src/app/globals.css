@@ -560,3 +560,36 @@ a.sub .ic{width:12px;height:12px;vertical-align:-1px}
   .pd-linha{animation:none !important;stroke-dashoffset:0}
   .titulo-btn{transition:none !important}
 }
+
+/* ------------------------------------------------------------ admin (/admin) */
+.adm{padding-top:var(--s5);padding-bottom:var(--s6);max-width:1200px;margin:0 auto}
+.adm-selo{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--acc-bg);color:var(--acc);letter-spacing:.02em}
+.adm-secao{margin-bottom:var(--s6)}
+.adm-secao h2{font-size:17px;margin:0 0 var(--s3);letter-spacing:-.01em;display:flex;align-items:baseline;gap:var(--s2)}
+.adm-cont{font-size:13px;font-weight:400;color:var(--sub)}
+.adm-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s3);margin-bottom:var(--s4)}
+.adm-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s4);box-shadow:var(--sombra);display:flex;flex-direction:column;gap:var(--s2)}
+.adm-card h3{font-size:12px;font-weight:600;color:var(--sub);margin:0;text-transform:uppercase;letter-spacing:.04em}
+.adm-num{font-size:24px;font-weight:700;margin:0;letter-spacing:-.02em}
+.adm-num small{font-size:13px;font-weight:400;color:var(--sub);letter-spacing:0}
+.adm-num.adm-ruim{color:var(--err)}
+.adm-sub{font-size:12.5px;color:var(--sub);margin:0;line-height:1.5}
+.adm-sub.adm-atencao{color:var(--warn)}
+.adm-sub .ic{width:13px;height:13px;vertical-align:-2px}
+.adm-barra{height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+.adm-barra span{display:block;height:100%;border-radius:inherit;background:var(--ok);transition:width var(--duration-slow,.3s) ease}
+.adm-barra.aviso span{background:var(--warn)}
+.adm-barra.erro span{background:var(--err)}
+.adm-tabela-caixa{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);overflow-x:auto;box-shadow:var(--sombra)}
+.adm-tabela{width:100%;border-collapse:collapse;font-size:13px}
+.adm-tabela th{font-size:12px;font-weight:600;color:var(--sub);text-align:left;padding:var(--s2) var(--s3);border-bottom:1px solid var(--line);background:var(--raise);white-space:nowrap}
+.adm-tabela td{padding:var(--s2) var(--s3);border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.adm-tabela tr:last-child td{border-bottom:0}
+.adm-tabela .dir{text-align:right}
+.adm-tabela code{font-size:12px}
+.adm-col-barra{width:30%;min-width:120px}
+.adm-conta{display:flex;align-items:center;gap:6px}
+.adm-conta .spec .ic{width:11px;height:11px}
+.adm-email{font-size:12px;color:var(--sub)}
+.adm-acoes{display:inline-flex;gap:var(--s1);justify-content:flex-end}
+.adm-selo .ic{width:11px;height:11px;stroke-width:2.5}

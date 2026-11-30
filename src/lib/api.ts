@@ -54,3 +54,8 @@ export async function lerJson<T = Record<string, unknown>>(req: Request): Promis
     return {};
   }
 }
+
+/** Exige login de administrador. Responde 403 para as outras contas. */
+export function comAdmin<C = unknown>(fn: Handler<C>) {
+  return comLogin<C>(async (req, u, ctx) => (u.admin ? fn(req, u, ctx) : erro("Só administradores.", 403)));
+}
