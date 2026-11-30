@@ -209,35 +209,68 @@ svg.graf text{fill:var(--sub);font-size:11px}
 .al-botoes{display:flex;gap:var(--s2);margin-top:var(--s4);align-items:center;flex-wrap:wrap}
 .al-botoes .nota{margin:0 0 0 auto}
 
+/* filtros recolhidos: só existe no celular */
+.filtros-mob{display:none}
+
+/* ------------------------------------------------------------ celular: topo, filtros e cards */
 @media (max-width:760px){
+  /* alvos de toque maiores e campos com 16px (abaixo disso o iPhone dá zoom ao focar) */
+  :root{--ctl:40px}
+  .campo,#q,.pd-post{font-size:16px}
+  input[type=checkbox]{width:20px;height:20px}
+  .chk{min-height:40px;font-size:14px}
+  .btn.sm{height:36px;padding:0 var(--s3);font-size:13px}
+  .btn.sm.ico{width:36px}
+
   .wrap{padding:0 var(--s4)}
-  .topo{flex-wrap:wrap}
-  .busca{order:3;flex-basis:100%}
-  .acoes-topo{margin-left:auto}
+  /* o topo inteiro (busca, abas, filtros) é alto demais para ficar preso no celular */
+  header{position:static}
+  .topo{flex-wrap:wrap;gap:var(--s3) var(--s2);padding-top:var(--s3)}
+  .marca .ic{width:26px;height:26px}
+  .acoes-topo{margin-left:auto;gap:6px}
   .acoes-topo .rot{display:none}
   .acoes-topo .btn{width:var(--ctl);padding:0}
   .acoes-topo #btnpc{width:auto;padding:0 var(--s2)}
+  .busca{order:3;flex-basis:100%}
+  #q{height:44px}
+  .abas{margin-top:var(--s2)}
+  .aba{padding:var(--s3) var(--s3);font-size:15px}
   #info{display:none}
-  .barra{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(var(--s4) * -1);padding-inline:var(--s4)}
-  .barra>*{flex:none}
+
+  .filtros-mob{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0}
+  .filtros-mob .sub{margin-left:auto;text-align:right}
+  .filtros-mob .btn .q{margin-left:2px}
+  .chips+.filtros-mob{padding-top:var(--s2)}
+  .barra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);padding:0 0 var(--s3)}
+  .barra:not(.aberta){display:none}
+  .barra .campo{width:100%;min-width:0}
   .barra .sep{display:none}
-  #socompat-l{margin-left:0}
+  .faixa{grid-column:1 / -1}
+  .faixa .campo{flex:1;width:auto}
+  #socompat-l{grid-column:1 / -1;margin-left:0}
   .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(var(--s4) * -1);padding-inline:var(--s4)}
-  .chip{flex:none}
+  .chip{flex:none;height:36px;font-size:13px}
+
   main{padding-top:var(--s4)}
   .secao-topo{flex-wrap:wrap;row-gap:2px}
   .secao-topo h2{white-space:nowrap}
   .secao-topo .meta{order:3;flex-basis:100%}
-  .ver{white-space:nowrap}
-  .linha{grid-auto-columns:200px}
-  .grade{grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:var(--s2)}
-  .acoes{flex-wrap:wrap;padding:var(--s2)}
-  .acoes .btn.pri{flex-basis:100%}
-  .acoes .btn:not(.pri){flex:1}
-  .card .c{padding:var(--s2) var(--s2) 0}
-  .preco{font-size:18px}
-  .painel.modal{padding:var(--s4)}
-  .painel.gaveta{padding:0 var(--s4) var(--s4);border-radius:0}
+  .ver{white-space:nowrap;padding:var(--s2) 0}
+  /* Hardware: uma oferta por vez, deslizando para o lado */
+  .linha{grid-auto-columns:100%;scroll-snap-type:x mandatory}
+  .linha .card{scroll-snap-stop:always}
+
+  /* card deitado (foto à esquerda), igual em "Todas as ofertas" (uma coluna) e nas linhas do Hardware */
+  .grade{grid-template-columns:minmax(0,1fr);gap:var(--s3)}
+  .grade .card,.linha .card{display:grid;grid-template-columns:108px minmax(0,1fr);grid-template-rows:1fr auto;align-items:start}
+  .grade .card .img,.linha .card .img{grid-column:1;grid-row:1;margin:var(--s3) 0 0 var(--s3);aspect-ratio:1}
+  .grade .card .c,.linha .card .c{grid-column:2;grid-row:1;padding:var(--s3) var(--s3) 0;align-self:stretch}
+  .grade .card .acoes,.linha .card .acoes{grid-column:1 / -1;grid-row:2}
+  .grade .card .selos,.linha .card .selos{left:4px;top:4px}
+
+  .acoes{gap:var(--s2);padding:var(--s3)}
+  .acoes .btn{height:40px;font-size:14px}
+  .titulo{font-size:14px;min-height:calc(14px*1.4*2)}
 }
 
 /* ------------------------------------------------------------ versão Next: carregando, login, canais */
@@ -612,3 +645,77 @@ a.sub .ic{width:12px;height:12px;vertical-align:-1px}
 .adm-st.neutro{color:var(--sub)}
 @keyframes adm-pulso{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.adm-st.rodando::before{animation:none}}
+
+/* ============================================================ celular: painéis, listas e admin
+   Fica no fim do arquivo para valer por cima das regras de movimento e do modal do produto. */
+@media (hover:none){
+  /* sem mouse, o "hover" gruda depois do toque: não levanta o card */
+  .card:hover{transform:none;box-shadow:var(--sombra);border-color:var(--line)}
+  .card.e-novo:hover{border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}
+}
+@media (max-width:760px){
+  /* modal vira folha que sobe de baixo, com o topo (título + fechar) preso ao rolar */
+  .painel.modal,.painel.modal.largo{left:0;right:0;top:auto;bottom:0;translate:none;width:100%;max-height:calc(100dvh - 48px);
+    border-radius:var(--r-lg) var(--r-lg) 0 0;border-bottom:0;padding:0 var(--s4) calc(var(--s5) + env(safe-area-inset-bottom))}
+  .painel.modal .p-topo{position:sticky;top:0;z-index:1;background:var(--card);padding:var(--s3) 0;margin:0 0 var(--s3);border-bottom:1px solid var(--line)}
+  .t-modal,.t-modal.is-closing{transform:translateY(40px)}
+  .t-modal.is-open{transform:none}
+  .painel.gaveta{padding:0 var(--s4) calc(var(--s5) + env(safe-area-inset-bottom));border-radius:0}
+  .painel.gaveta .p-topo{padding:var(--s3) 0}
+  .p-topo h2{font-size:17px;min-width:0}
+
+  /* peças (Meu PC, troca, montador): botões descem para uma linha abaixo do preço */
+  .pc-item{grid-template-columns:56px minmax(0,1fr)}
+  .pc-item>.acts{grid-column:2;grid-row:3;flex-direction:row;align-items:center;margin-top:var(--s1)}
+  .pc-item .acts .btn.pri{min-width:120px}
+  .pc-item a{font-size:14px}
+  .resumo .lin.grande{font-size:18px}
+  .tr-filtros input[type=search]{flex-basis:100%}
+  .tr-filtros select{flex:1}
+
+  /* montador */
+  .mt-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);padding:var(--s3)}
+  .mt-form .campo,.mt-form input[type=number]{width:100%}
+  .mt-form .chks{grid-column:1 / -1;flex-direction:row;flex-wrap:wrap;gap:0 var(--s4);padding:0}
+  .mt-form .btn{grid-column:1 / -1;margin-left:0;height:44px}
+  .mt-resumo .btn{margin-left:0;flex-basis:100%;height:44px}
+
+  /* alertas */
+  .al-linha{min-height:52px;font-size:14px}
+  .al-linha .campo{width:132px;height:40px}
+  .al-botoes .btn{height:44px;flex:1}
+  .al-botoes .nota{flex-basis:100%;margin:0}
+
+  /* canais */
+  .cn-form>.rot:not(.cn-link){flex:1}
+  .cn-form .cn-link{flex-basis:100%}
+  .cn-titulo{flex-wrap:wrap;gap:var(--s2)}
+  .cn-barra{width:120px}
+  .cn-sub .campo{height:40px}
+  .cn-sub input[type=text].campo{flex-basis:100%}
+  .cn-confirma .btn{flex-basis:100%;height:44px}
+
+  /* produto */
+  .pd-acoes .btn{height:44px}
+  .pd-acoes .btn.pri{min-width:0;flex-basis:100%}
+  .pd-acoes .btn:not(.pri){flex:1}
+  .pd-titulo{font-size:17px}
+  .pd-secao table th:nth-child(3),.pd-secao table td:nth-child(3){display:none} /* canal: some no celular */
+  .pd-secao td,.pd-secao th{padding:var(--s2) 6px}
+  svg.graf text{font-size:20px} /* o gráfico encolhe ~50% no celular: compensa a fonte */
+
+  /* login */
+  .login{padding:var(--s4)}
+  .login-caixa{padding:var(--s5) var(--s4)}
+  .login-caixa .campo,.login-caixa .btn.pri{height:44px}
+
+  /* admin */
+  .adm{padding-top:var(--s4)}
+  .adm-cards{grid-template-columns:minmax(0,1fr)}
+  .adm-gh-acoes{margin-left:0;flex-basis:100%}
+  .adm-gh-acoes .btn{flex:1;height:40px}
+  .adm-tabela td,.adm-tabela th{padding:var(--s2)}
+}
+@media (max-width:560px){
+  .marca-txt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}

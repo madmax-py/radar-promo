@@ -97,6 +97,7 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
   const [recarga, setRecarga] = useState(0);
   const [painel, setPainel] = useState<PainelAberto>(null);
   const [gaveta, setGaveta] = useState(false);
+  const [verFiltros, setVerFiltros] = useState(false); // no celular os filtros ficam recolhidos
 
   const mudarPc = useCallback((l: ItemPC[]) => {
     setPc(l);
@@ -196,13 +197,14 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
     scrollTo(0, 0);
   }
 
+  const nFiltros = [loja, canal, min, max, ordem, dias !== "7", soCompat].filter(Boolean).length;
   const todasCats = filtros ? [{ v: "", n: filtros.categoria.reduce((a, c) => a + c.n, 0) }, ...filtros.categoria] : [];
   return (
     <>
       <header>
         <div className="wrap">
           <div className="topo">
-            <h1 className="marca"><Ic n="radar" />Radar de Promoções</h1>
+            <h1 className="marca"><Ic n="radar" /><span className="marca-txt">Radar de Promoções</span></h1>
             <div className="busca"><Ic n="busca" />
               <input id="q" type="search" placeholder="Buscar: rtx 5060, ryzen 7, ssd 1tb, ddr5…" aria-label="Buscar ofertas"
                 autoFocus value={q} onChange={(e) => setQ(e.target.value)} />
@@ -253,7 +255,14 @@ function Site({ usuario, dados, onSair }: { usuario: Usuario; dados: Dados; onSa
                 ))}
               </div>
             )}
-            <div className="barra">
+            <div className="filtros-mob">
+              <button className={`btn${nFiltros ? " on" : ""}`} aria-expanded={verFiltros} aria-controls="barra-filtros"
+                onClick={() => setVerFiltros((v) => !v)}>
+                <Ic n="filtro" />Filtros{nFiltros > 0 && <span className="q">{nFiltros}</span>}
+              </button>
+              <span className="sub">{ofertas && `${lista.length} ofertas`}{novos > 0 && ` · ${novos} novas`}</span>
+            </div>
+            <div className={`barra${verFiltros ? " aberta" : ""}`} id="barra-filtros">
               <select className="campo" aria-label="Loja" value={loja} onChange={(e) => setLoja(e.target.value)}>
                 <option value="">Todas as lojas</option>
                 {filtros?.loja.map((o) => <option key={o.v} value={o.v}>{o.v} ({o.n})</option>)}

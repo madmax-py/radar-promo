@@ -16,7 +16,7 @@ interface Detalhe {
 
 function Grafico({ h }: { h: Oferta[] }) {
   if (h.length < 2) return <p className="nota">Só apareceu uma vez até agora. O gráfico aparece quando o produto for postado de novo.</p>;
-  const W = 620, H = 180, P = 40, PE = 84; // PE: espaço à esquerda para os rótulos de preço
+  const W = 620, H = 180, P = 40, PE = 132; // PE: espaço à esquerda para os rótulos de preço (cabe a fonte maior do celular)
   const ps = h.map((x) => x.preco);
   const lo = Math.min(...ps), hi = Math.max(...ps);
   const t0 = new Date(h[0].data).getTime();
