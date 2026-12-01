@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Resultado } from "@/lib/compat";
 import { Ic } from "./Icones";
 import { CompatTag, CupomBtn, Fechar, LinkCanal, MsgsCompat, ParcTxt, Shimmer, Specs, useConfirmacao } from "./Pecas";
-import { api, brl, FORMA, lk, paraCompat, quando, type ItemPC, type Oferta } from "./util";
+import { api, brl, ehAmazonApi, FORMA, lk, nomeCanal, paraCompat, quando, type ItemPC, type Oferta } from "./util";
 
 interface Detalhe {
   ok: boolean;
@@ -119,7 +119,7 @@ export function ProdutoModal({ o: inicial, pc, onAddPc, onFechar }: Props) {
           )}
           <Specs specs={o.specs} />
           <div className="meta">
-            {o.loja && <><b>{o.loja}</b> · </>}@{o.canal} · {quando(o.data)}<LinkCanal o={o} />
+            {o.loja && <><b>{o.loja}</b> · </>}{nomeCanal(o.canal)} · {quando(o.data)}<LinkCanal o={o} />
           </div>
           <div className="pd-acoes">
             {o.link && <a className="btn pri" href={lk(o)} target="_blank" rel="noopener noreferrer">Ver oferta na loja <Ic n="externo" /></a>}
@@ -168,7 +168,7 @@ export function ProdutoModal({ o: inicial, pc, onAddPc, onFechar }: Props) {
                         {esta && <span className="spec pd-marca">esta</span>}
                         {(x.vezes ?? 1) > 1 && <span className="spec" title="Posts desse dia (o preço é o menor deles)">{x.vezes}×</span>}
                       </td>
-                      <td>{x.loja || "—"}</td><td>@{x.canal}</td><td>{x.cupom || ""}</td>
+                      <td>{x.loja || "—"}</td><td>{nomeCanal(x.canal)}</td><td>{x.cupom || ""}</td>
                       <td className="n">
                         {x.preco === menor && <span className="pd-min" title="Menor preço já visto"><Ic n="desce" /></span>}
                         {x.link ? <a href={lk(x)} target="_blank" rel="noopener noreferrer">{brl(x.preco)}</a> : brl(x.preco)}
@@ -185,8 +185,10 @@ export function ProdutoModal({ o: inicial, pc, onAddPc, onFechar }: Props) {
       {d && (
         <section className="pd-secao">
           <h3>
-            Post original
-            <a className="sub" href={`https://t.me/${o.canal}/${o.msg_id}`} target="_blank" rel="noopener noreferrer">abrir no Telegram <Ic n="externo" /></a>
+            {ehAmazonApi(o.canal) ? "Dados da Amazon" : "Post original"}
+            {!ehAmazonApi(o.canal) && (
+              <a className="sub" href={`https://t.me/${o.canal}/${o.msg_id}`} target="_blank" rel="noopener noreferrer">abrir no Telegram <Ic n="externo" /></a>
+            )}
           </h3>
           <TextoPost texto={d.oferta.texto} />
         </section>

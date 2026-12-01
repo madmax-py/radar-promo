@@ -64,6 +64,20 @@ npm run coletor -- --loop 15          # fica rodando, coletando a cada 15 minuto
 npm run coletor -- --links-diretos    # só troca os links de afiliado que faltam pelo link direto da loja
 ```
 
+### Tag de associado da Amazon
+
+Com `AMAZON_PARTNER_TAG` (no `.env.local` e nas variáveis de ambiente do Vercel), os links diretos da Amazon que o site mostra levam essa tag. São os links `amazon.com.br/dp/...` que o coletor limpou a partir dos posts dos canais. A tag entra na hora de mostrar, e o banco continua com o link limpo, então trocar a tag não exige mexer nas ofertas. Link que já tem tag, como o de afiliado de outra pessoa, fica como está.
+
+### Ofertas direto da Amazon
+
+Além do Telegram, o coletor pode buscar ofertas na **Creators API** da Amazon (a sucessora da PA-API 5, que foi desligada). Ele só faz isso quando encontra `AMAZON_CLIENT_ID`, `AMAZON_CLIENT_SECRET` e `AMAZON_PARTNER_TAG` (no `.env.local` ou nos secrets do GitHub Actions).
+
+- As credenciais são criadas no Associates Central, em *Ferramentas → Creators API*. A Amazon só libera a API para contas com 10 vendas qualificadas nos últimos 30 dias, e corta o acesso depois de 30 dias sem venda pela API.
+- A cada rodada, ele faz as buscas de `AMAZON_BUSCAS` (por padrão, 12 buscas de peças de PC) pedindo só produtos novos, em estoque e com pelo menos `AMAZON_DESCONTO_MINIMO`% de desconto (padrão 10). Cada busca é uma chamada, uma por segundo. São cerca de 1.150 por dia a cada 15 minutos, dentro do limite inicial de 8.640.
+- As ofertas aparecem como "API da Amazon" no lugar do canal (`amazon-api` no filtro). Um produto só ganha uma linha nova quando o preço muda, então o histórico de preço e os alertas funcionam como nos canais.
+- O link é o que a API devolve, com a sua tag de associado: os termos da Amazon pedem isso para o conteúdo que vem da API.
+- `npm run coletor -- --amazon` roda só essa parte.
+
 ### Ofertas antigas
 
 As ofertas completas (texto do post, imagem, links) ficam **60 dias** no banco. No fim de cada rodada, o coletor apaga as mais antigas e guarda o menor preço de cada produto por dia, canal e loja na tabela `historico_precos`. Essa tabela é pequena, então o gráfico de preço e o selo de "menor preço" continuam enxergando o passado. O coletor também ignora posts mais antigos que o prazo. Para mudar o prazo, use a variável `PRAZO_OFERTAS_DIAS` (no `.env.local` e no workflow). Os filtros de período da interface vão até "60 dias".

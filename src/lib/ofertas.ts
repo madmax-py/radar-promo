@@ -1,6 +1,7 @@
 /** Consultas de ofertas (o que o app.py fazia). */
 import { nivelCom, resumoSpecs, verificar, type ItemPC } from "./compat";
 import { query } from "./db";
+import { comTag } from "./links";
 import type { LinhaOferta } from "./montador";
 import { estimarParcelado, HARDWARE } from "./parser";
 import { semAcento } from "./texto";
@@ -64,7 +65,7 @@ export async function buscarOfertas(a: URLSearchParams) {
   let saida = linhas.map((r) => {
     const [parc, estimado] = estimarParcelado(r.preco, r.forma_pagamento, r.loja, r.preco_parcelado);
     return {
-      ...r,
+      ...comTag(r),
       preco_parcelado: parc,
       parcelado_estimado: estimado,
       specs: resumoSpecs(r.titulo ?? "", r.categoria ?? ""),
@@ -107,7 +108,7 @@ export async function detalheProduto(canal: string, msgId: number, pc: ItemPC[])
   ];
   const comParcelado = <T extends LinhaOferta>(r: T) => {
     const [parc, estimado] = estimarParcelado(r.preco, r.forma_pagamento, r.loja, r.preco_parcelado);
-    return { ...r, preco_parcelado: parc, parcelado_estimado: estimado };
+    return { ...comTag(r), preco_parcelado: parc, parcelado_estimado: estimado };
   };
   const item = { titulo: o.titulo ?? "", categoria: o.categoria ?? "" };
   // só o que diz respeito a esta peça (o índice dela é o último da lista)
@@ -127,5 +128,5 @@ export async function ofertasDoPeriodo(dias: number): Promise<LinhaOferta[]> {
      ORDER BY o.data DESC`,
     [dias],
   );
-  return linhas.map((r) => ({ ...r, data: new Date(r.data).toISOString() }));
+  return linhas.map((r) => ({ ...comTag(r), data: new Date(r.data).toISOString() }));
 }

@@ -4,6 +4,7 @@
  */
 import { resumoSpecs } from "./compat";
 import { query } from "./db";
+import { comTagAmazon } from "./links";
 import type { LinhaOferta } from "./montador";
 import { estimarParcelado } from "./parser";
 import { linhas, semAcento } from "./texto";
@@ -104,13 +105,13 @@ export async function buscarCupons(a: URLSearchParams) {
       descricao: post ? descricaoCupom(post.texto) : null,
       encerrado: post ? encerrado(post.texto) : false,
       // o post do cupom: link de resgate e a mensagem original
-      post: post ? { canal: post.canal, msg_id: post.msg_id, data: post.data, link: post.link, link_direto: post.link_direto } : null,
+      post: post ? { canal: post.canal, msg_id: post.msg_id, data: post.data, link: post.link, link_direto: comTagAmazon(post.link_direto) } : null,
       exemplos: itens.filter((x) => !x.post && x.chave).filter((x, i, l) => l.findIndex((y) => y.chave === x.chave) === i)
         .slice(0, EXEMPLOS).map((x) => {
           const r: LinhaOferta = {
             canal: x.canal, msg_id: x.msg_id, data: x.data, titulo: x.titulo, preco: x.preco, preco_antigo: x.preco_antigo,
             preco_parcelado: x.preco_parcelado, parcelas: x.parcelas, forma_pagamento: x.forma_pagamento, cupom: x.cupom,
-            loja: x.loja, categoria: x.categoria, link: x.link, link_direto: x.link_direto, imagem: x.imagem, chave: x.chave,
+            loja: x.loja, categoria: x.categoria, link: x.link, link_direto: comTagAmazon(x.link_direto), imagem: x.imagem, chave: x.chave,
           };
           const [parc, estimado] = estimarParcelado(r.preco, r.forma_pagamento, r.loja, r.preco_parcelado);
           return { ...r, preco_parcelado: parc, parcelado_estimado: estimado, specs: resumoSpecs(r.titulo ?? "", r.categoria ?? "") };

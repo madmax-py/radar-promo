@@ -6,9 +6,11 @@
  *   npm run coletor -- --paginas 20       # vai mais fundo no histórico (20 páginas ≈ 400 mensagens/canal)
  *   npm run coletor -- --loop 15          # fica rodando, coletando a cada 15 minutos
  *   npm run coletor -- --links-diretos    # só troca os links de afiliado que faltam pelo link direto da loja
+ *   npm run coletor -- --amazon           # só busca as ofertas da Creators API da Amazon
  */
 import { parseArgs } from "node:util";
-import { resolverLinks, rodarColeta } from "@/lib/coletor";
+import { configAmazon } from "@/lib/amazon";
+import { coletarAmazon, resolverLinks, rodarColeta } from "@/lib/coletor";
 import { pool } from "@/lib/db";
 
 const { values: a } = parseArgs({
@@ -16,10 +18,16 @@ const { values: a } = parseArgs({
     paginas: { type: "string", default: "5" },
     loop: { type: "string", default: "0" },
     "links-diretos": { type: "boolean", default: false },
+    amazon: { type: "boolean", default: false },
   },
 });
 
 async function main() {
+  if (a.amazon) {
+    if (!configAmazon()) console.log("Defina AMAZON_CLIENT_ID, AMAZON_CLIENT_SECRET e AMAZON_PARTNER_TAG (veja o .env.exemplo).");
+    else await coletarAmazon(console.log);
+    return pool().end();
+  }
   if (a["links-diretos"]) {
     await resolverLinks(undefined, console.log);
     return pool().end();

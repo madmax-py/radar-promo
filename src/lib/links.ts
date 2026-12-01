@@ -73,6 +73,21 @@ export function limpar(url: string, generico = false): string | null {
   return null;
 }
 
+/**
+ * Põe a tag de associado do site (AMAZON_PARTNER_TAG) no link direto da Amazon, na hora de mostrar.
+ * O banco guarda o link limpo, então trocar a tag não exige mexer nas ofertas. Só mexe no link de produto
+ * da Amazon Brasil que ainda não tem tag: o link de afiliado de outra pessoa nunca é trocado.
+ */
+export function comTagAmazon(url: string | null, tag = process.env.AMAZON_PARTNER_TAG?.trim()): string | null {
+  if (!url || !tag || !host(url).endsWith("amazon.com.br")) return url;
+  const u = urlparse(url);
+  if (!/^\/dp\/[A-Z0-9]{10}\/?$/.test(u.path) || new URLSearchParams(u.query).has("tag")) return url;
+  return `https://www.amazon.com.br${u.path}?tag=${encodeURIComponent(tag)}`;
+}
+
+/** comTagAmazon no link_direto de uma linha de oferta. */
+export const comTag = <T extends { link_direto: string | null }>(r: T): T => ({ ...r, link_direto: comTagAmazon(r.link_direto) });
+
 /** Quanto do título aparece no endereço do anúncio (0 a 1). Termos de modelo (com número) valem 3x. */
 export function semelhanca(titulo: string, url: string): number {
   const t = semAcento(titulo ?? "").replace(/-/g, "");

@@ -67,6 +67,12 @@ export const DICA_EST =
 export const brl = (v: number | null | undefined) =>
   v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: v % 1 ? 2 : 0 });
 
+/** Ofertas que vêm da Creators API da Amazon, e não de um canal do Telegram (CANAL_AMAZON em lib/amazon.ts). */
+export const ehAmazonApi = (canal: string) => canal === "amazon-api";
+
+/** "@canal", ou "API da Amazon" para o que veio direto da Amazon. */
+export const nomeCanal = (canal: string) => (ehAmazonApi(canal) ? "API da Amazon" : `@${canal}`);
+
 /** Link direto da loja quando o coletor já resolveu; senão, o do canal. */
 export const lk = (o: { link_direto?: string | null; link: string | null }) => o.link_direto || o.link || "";
 

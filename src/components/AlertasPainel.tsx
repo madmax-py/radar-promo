@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Ic } from "./Icones";
 import { Fechar } from "./Pecas";
-import { brl, lk, type Alertas, type Oferta } from "./util";
+import { brl, lk, nomeCanal, type Alertas, type Oferta } from "./util";
 
 export function alertasPadrao(hw: string[]): Alertas {
   return { ativo: false, cats: Object.fromEntries(hw.map((c) => [c, { on: true, max: "" }])), palavras: "" };
@@ -19,7 +19,7 @@ export function passaFiltro(alertas: Alertas, o: Oferta) {
 
 export function notificar(o: Pick<Oferta, "preco" | "categoria" | "titulo" | "canal"> & Partial<Oferta>) {
   const n = new Notification(`${brl(o.preco)} · ${o.categoria}`, {
-    body: `${o.titulo}${o.cupom ? `\nCupom: ${o.cupom}` : ""}\n${o.loja || ""} · @${o.canal}`,
+    body: `${o.titulo}${o.cupom ? `\nCupom: ${o.cupom}` : ""}\n${o.loja || ""} · ${nomeCanal(o.canal)}`,
     icon: o.imagem || undefined,
     tag: `${o.canal}/${o.msg_id ?? 0}`,
   });

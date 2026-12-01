@@ -29,6 +29,12 @@ jobs:
       - run: npx tsx scripts/coletor.ts --paginas 10
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # opcionais: sem eles, a parte da Amazon é pulada (veja o .env.exemplo)
+          AMAZON_CLIENT_ID: ${{ secrets.AMAZON_CLIENT_ID }}
+          AMAZON_CLIENT_SECRET: ${{ secrets.AMAZON_CLIENT_SECRET }}
+          AMAZON_PARTNER_TAG: ${{ secrets.AMAZON_PARTNER_TAG }}
+          AMAZON_BUSCAS: ${{ vars.AMAZON_BUSCAS }}
+          AMAZON_DESCONTO_MINIMO: ${{ vars.AMAZON_DESCONTO_MINIMO }}
       # Depois de mexer no parser ou na banlist, corrige as ofertas que já estavam no banco.
       # Roda uma vez por versão das regras (o cache guarda a marca), e não a cada coleta:
       # reler a tabela inteira a cada 15 minutos estouraria o tráfego do plano grátis do Supabase.

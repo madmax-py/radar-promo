@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { limpar, produtoML, resolver } from "@/lib/links";
+import { comTagAmazon, limpar, produtoML, resolver } from "@/lib/links";
 
 const CASOS: [string, string | null][] = [
   ["https://www.amazon.com.br/dp/B0F1DBX48S?tag=tannerr-20&linkCode=ogi&language=pt-BR&th=1", "https://www.amazon.com.br/dp/B0F1DBX48S"],
@@ -45,4 +45,18 @@ test("link de loja não acessa a internet", async () => {
 test("segue o encurtador até a loja", async () => {
   const falso = async () => ({ status: 200, url: "https://www.kabum.com.br/produto/1/x?aw_affid=1", text: "" });
   expect(await resolver("https://aoferta.net/00ABC-Kabum", "", falso)).toBe("https://www.kabum.com.br/produto/1/x");
+});
+
+test("comTagAmazon: põe a tag do site só no link direto da Amazon sem tag", () => {
+  const tag = "radarprom07a9-20";
+  expect(comTagAmazon("https://www.amazon.com.br/dp/B0F1DBX48S", tag)).toBe("https://www.amazon.com.br/dp/B0F1DBX48S?tag=radarprom07a9-20");
+  // link de afiliado de outra pessoa (ou da API, que já vem com a tag): não mexe
+  const outro = "https://www.amazon.com.br/dp/B0F1DBX48S?tag=tannerr-20&linkCode=ogi";
+  expect(comTagAmazon(outro, tag)).toBe(outro);
+  // outras lojas, encurtadores, páginas que não são de produto, sem tag configurada
+  for (const u of ["https://www.kabum.com.br/produto/1/x", "https://amzn.to/3abc", "https://www.amazon.com.br/s?k=ssd"]) {
+    expect(comTagAmazon(u, tag)).toBe(u);
+  }
+  expect(comTagAmazon("https://www.amazon.com.br/dp/B0F1DBX48S", "")).toBe("https://www.amazon.com.br/dp/B0F1DBX48S");
+  expect(comTagAmazon(null, tag)).toBeNull();
 });

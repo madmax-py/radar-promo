@@ -1,4 +1,5 @@
 /** Coleta das ofertas dos canais e troca dos links de afiliado. Usado pelo script do coletor e pela tela de canais. */
+import { buscarOfertasAmazon, CANAL_AMAZON, configAmazon } from "./amazon";
 import { query, um } from "./db";
 import { limiteOfertas, limparOfertasAntigas, PRAZO_OFERTAS_DIAS } from "./limpeza";
 import { Bloqueado, host, resolver } from "./links";
@@ -171,7 +172,47 @@ export async function coletarTodos(paginas = 3) {
   }
 }
 
-/** Uma rodada completa: todos os canais ativos + links diretos. */
+/**
+ * Ofertas da Creators API da Amazon (só roda com AMAZON_CLIENT_ID, AMAZON_CLIENT_SECRET e AMAZON_PARTNER_TAG).
+ * Grava uma linha nova por produto só quando o preço muda em relação à última vista; o link já é o da
+ * própria API (com a tag de associado, como os termos da Amazon pedem), então vai também em link_direto.
+ */
+export async function coletarAmazon(log: (s: string) => void = console.log): Promise<number> {
+  const cfg = configAmazon();
+  if (!cfg) return 0;
+  let resultado;
+  try {
+    resultado = await buscarOfertasAmazon(cfg, log);
+  } catch (e) {
+    log(`  amazon: erro (${e instanceof Error ? e.message : String(e)})`);
+    return 0;
+  }
+  const { ofertas, chamadas } = resultado;
+  const ultimas = new Map<string, number>();
+  if (ofertas.length) {
+    const linhas = await query<{ asin: string; preco: number }>(
+      `SELECT DISTINCT ON (asin) substring(link from '/dp/([A-Z0-9]{10})') AS asin, preco
+       FROM ofertas WHERE canal=$1 AND substring(link from '/dp/([A-Z0-9]{10})') = ANY($2)
+       ORDER BY asin, data DESC`,
+      [CANAL_AMAZON, ofertas.map((o) => o.asin)],
+    );
+    for (const l of linhas) ultimas.set(l.asin, l.preco);
+  }
+  const r = await um<{ max: number | null }>("SELECT MAX(msg_id) AS max FROM ofertas WHERE canal=$1", [CANAL_AMAZON]);
+  let proximo = (r?.max ?? 0) + 1;
+  let novas = 0;
+  const agora = new Date().toISOString();
+  for (const o of ofertas) {
+    if (ultimas.get(o.asin) === o.dados.preco) continue; // mesmo preço da última vez: nada novo
+    await salvarOferta(CANAL_AMAZON, proximo++, agora, o.texto, o.dados, o.imagem);
+    await query("UPDATE ofertas SET link_direto=link WHERE canal=$1 AND msg_id=$2", [CANAL_AMAZON, proximo - 1]);
+    novas++;
+  }
+  log(`  amazon: ${novas} ofertas novas (${ofertas.length} com desconto em ${chamadas} buscas)`);
+  return novas;
+}
+
+/** Uma rodada completa: todos os canais ativos + Amazon + links diretos. */
 export async function rodarColeta(paginas = 5, log: (s: string) => void = console.log) {
   const canais = await query<Canal>("SELECT id, username, nome, loja_padrao, ativo FROM canais WHERE ativo ORDER BY id");
   log(`[${new Date().toLocaleString("pt-BR")}] coletando ${canais.length} canais...`);
@@ -179,6 +220,7 @@ export async function rodarColeta(paginas = 5, log: (s: string) => void = consol
     const { novas, erro } = await coletarERegistrar(c, paginas);
     log(erro ? `  ${c.username}: erro (${erro})` : `  ${c.username}: ${novas} ofertas novas`);
   }
+  await coletarAmazon(log);
   await resolverLinks(300, log); // aos poucos, para não atrasar a próxima coleta
   const { apagadas, resumos } = await limparOfertasAntigas();
   if (apagadas) log(`  limpeza: ${apagadas} ofertas com mais de ${PRAZO_OFERTAS_DIAS} dias viraram ${resumos} linhas de histórico`);

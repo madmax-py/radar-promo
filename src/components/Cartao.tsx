@@ -2,7 +2,7 @@
 import type { CSSProperties } from "react";
 import { Ic } from "./Icones";
 import { CompatTag, CupomBtn, LinkCanal, ParcTxt, Specs, useConfirmacao } from "./Pecas";
-import { brl, FORMA, lk, quando, type Oferta } from "./util";
+import { brl, FORMA, lk, nomeCanal, quando, type Oferta } from "./util";
 
 interface Props {
   o: Oferta;
@@ -44,7 +44,7 @@ export function Cartao({ o, novo, comCategoria, onAbrir, onAddPc, ordem = 0 }: P
         {temExtra && <div className="linha-extra"><CompatTag n={o.compat} />{o.cupom && <CupomBtn cupom={o.cupom} />}</div>}
         <Specs specs={o.specs} />
         <div className="meta">
-          {o.loja && <><b>{o.loja}</b> · </>}@{o.canal} · {quando(o.data)}<LinkCanal o={o} />
+          {o.loja && <><b>{o.loja}</b> · </>}{nomeCanal(o.canal)} · {quando(o.data)}<LinkCanal o={o} />
         </div>
       </div>
       <div className="acoes">
