@@ -1,4 +1,4 @@
--- Esquema do Radar de Promoções. Pode rodar quantas vezes quiser (npm run db:migrar).
+-- Esquema do Radar Promo. Pode rodar quantas vezes quiser (npm run db:migrar).
 
 -- ------------------------------------------------------------ usuários e sessões
 CREATE TABLE IF NOT EXISTS usuarios (

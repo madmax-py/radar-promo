@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Radar de Promoções",
+  title: "Radar Promo",
   description: "Ofertas de hardware dos canais de promoção do Telegram, com histórico de preço e montador de PC.",
 };
 

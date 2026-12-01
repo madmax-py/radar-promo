@@ -1,6 +1,6 @@
 /** Consultas de ofertas (o que o app.py fazia). */
 import { nivelCom, resumoSpecs, verificar, type ItemPC } from "./compat";
-import { query } from "./db";
+import { query, um } from "./db";
 import { comTag } from "./links";
 import type { LinhaOferta } from "./montador";
 import { estimarParcelado, HARDWARE } from "./parser";
@@ -172,4 +172,51 @@ export async function ofertasDoPeriodo(dias: number): Promise<LinhaOferta[]> {
     [dias],
   );
   return linhas.map((r) => ({ ...comTag(r), data: new Date(r.data).toISOString() }));
+}
+
+const contarPor = (campo: "categoria" | "loja" | "canal") =>
+  query<{ v: string; n: number }>(
+    `SELECT ${campo} AS v, COUNT(*)::int AS n FROM ofertas WHERE ${campo} IS NOT NULL GROUP BY ${campo} ORDER BY n DESC`,
+  );
+
+/** Opções dos filtros (categorias, lojas e canais com a contagem) e a data da última oferta coletada. */
+export async function buscarFiltros() {
+  const [categoria, loja, canal, ultimo] = await Promise.all([
+    contarPor("categoria"), contarPor("loja"), contarPor("canal"),
+    um<{ max: Date | null }>("SELECT MAX(data) AS max FROM ofertas"),
+  ]);
+  return { hardware: HARDWARE, categoria, loja, canal, ultima_oferta: ultimo?.max ?? null };
+}
+
+/** Quantas ofertas de cada categoria a aba Hardware mostra. */
+export const POR_CATEGORIA = 12;
+export interface ResumoCategoria {
+  n: number;
+  min: number;
+  /** datas de todas as ofertas da categoria, para contar as novas desde a última visita */
+  datas: string[];
+}
+
+/**
+ * Aba Hardware: só as primeiras ofertas de cada categoria (as que aparecem na tela) e, de todas,
+ * o que a tela conta (quantas, o menor preço e as datas). Em vez de mandar as 500 ofertas inteiras.
+ */
+export function resumirPorCategoria<T extends { categoria: string | null; preco: number; data: string }>(lista: T[], n = POR_CATEGORIA) {
+  const ofertas: T[] = [];
+  const resumo: Record<string, ResumoCategoria> = {};
+  for (const o of lista) {
+    const r = (resumo[o.categoria ?? ""] ??= { n: 0, min: o.preco, datas: [] });
+    if (r.n < n) ofertas.push(o);
+    r.n++;
+    r.min = Math.min(r.min, o.preco);
+    r.datas.push(o.data);
+  }
+  return { ofertas, resumo };
+}
+
+/** O que o GET /api/ofertas responde: uma página (Todas), o resumo por categoria (Hardware) ou a lista. */
+export async function responderOfertas(a: URLSearchParams) {
+  if (a.has("pagina")) return buscarPaginaOfertas(a);
+  const lista = await buscarOfertas(a);
+  return a.get("resumo") ? resumirPorCategoria(lista) : lista;
 }

@@ -1,4 +1,4 @@
-# 📡 Radar de Promoções (Next.js + PostgreSQL)
+# 📡 Radar Promo (Next.js + PostgreSQL)
 
 Junta as ofertas de vários canais de promoção do Telegram num site de busca, com filtros, histórico de preço, o carrinho "Meu PC" com verificação de compatibilidade e o montador automático.
 

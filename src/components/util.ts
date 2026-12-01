@@ -1,5 +1,7 @@
 /** Formatação e tipos usados pela interface. */
+import type { Usuario } from "@/lib/auth";
 import type { Nivel, Resultado } from "@/lib/compat";
+import type { ResumoCategoria } from "@/lib/ofertas";
 
 export type { Nivel, Resultado };
 
@@ -129,4 +131,64 @@ export function paginasVisiveis(atual: number, total: number): (number | "…")[
     saida.push(n);
   }
   return saida;
+}
+
+// ---------------------------------------------------------- busca de ofertas (a mesma no servidor e no navegador)
+export const ABAS = ["hardware", "tudo", "cupons"] as const;
+/** Cookie com a última aba do visitante: o servidor já abre a página nela (o resto do visitante fica no navegador). */
+export const COOKIE_ABA = "radar_aba";
+
+export interface Busca {
+  aba: NonNullable<Prefs["aba"]>;
+  categoria: string; q: string; loja: string; canal: string; min: string; max: string; dias: string; ordem: string;
+  /** JSON de paraCompat(meu_pc) */
+  pc: string;
+  soCompat: boolean;
+  pagina: number;
+}
+export const BUSCA_PADRAO: Omit<Busca, "aba" | "pc"> = {
+  categoria: "", q: "", loja: "", canal: "", min: "", max: "", dias: "7", ordem: "", soCompat: false, pagina: 1,
+};
+
+/** Query string do /api/ofertas para uma busca (a página inicial usa a mesma para saber se já veio pronta). */
+export function paramsOfertas(b: Busca): string {
+  const p = new URLSearchParams({
+    q: b.q, categoria: b.aba === "tudo" ? b.categoria : "", loja: b.loja, canal: b.canal, min: b.min, max: b.max, dias: b.dias, ordem: b.ordem,
+  });
+  if (b.aba === "hardware") {
+    p.set("grupo", "hardware");
+    p.set("limite", "500");
+    p.set("resumo", "1"); // só as que aparecem de cada categoria, mais a contagem de todas
+  }
+  if (b.pc !== "[]") {
+    p.set("pc", b.pc);
+    if (b.soCompat) p.set("so_compat", "1");
+  }
+  for (const [k, v] of [...p]) if (!v) p.delete(k);
+  // "Todas": a API devolve só a página pedida e o total, em vez de todas as ofertas de uma vez
+  if (b.aba === "tudo") p.set("pagina", String(b.pagina));
+  return p.toString();
+}
+
+export interface Filtros {
+  hardware: string[];
+  categoria: { v: string; n: number }[];
+  loja: { v: string; n: number }[];
+  canal: { v: string; n: number }[];
+  ultima_oferta: string | null;
+}
+export type RespostaOfertas =
+  | Oferta[]
+  | { ofertas: Oferta[]; total: number; paginas: number }
+  | { ofertas: Oferta[]; resumo: Record<string, ResumoCategoria> };
+
+/** O que o servidor já buscou para a primeira tela (evita as idas à API depois que o JavaScript carrega). */
+export interface Inicial {
+  usuario: Usuario | null;
+  /** dados da conta (só quando logado) */
+  dados: { meu_pc: ItemPC[]; alertas: Alertas | null; prefs: Prefs; ultima_visita: string | null } | null;
+  aba: NonNullable<Prefs["aba"]>;
+  filtros: Filtros | null;
+  /** a query string usada e a resposta (null na aba Cupons) */
+  ofertas: { params: string; r: RespostaOfertas } | null;
 }

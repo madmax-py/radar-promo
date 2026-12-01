@@ -18,10 +18,13 @@ import { alertasPadrao, notificar, passaFiltro } from "./alertas";
 import { Cartao } from "./Cartao";
 import { Ic } from "./Icones";
 import { CuponsLista, type CupomTela } from "./Cupons";
-import { Carregando, marcarPaginaPronta, suspenderEntrada, useEntrada } from "./Pecas";
-import { api, brl, HW_PADRAO, itemPC, paginasVisiveis, paraCompat, quando, type Alertas, type ItemPC, type Oferta, type Prefs } from "./util";
+import { Carregando, marcarPaginaPronta, Quando, suspenderEntrada, useEntrada } from "./Pecas";
+import {
+  api, brl, COOKIE_ABA, HW_PADRAO, itemPC, paginasVisiveis, paraCompat, paramsOfertas,
+  type Alertas, type Filtros, type Inicial, type ItemPC, type Oferta, type Prefs, type RespostaOfertas,
+} from "./util";
 
-// Painéis só são baixados quando alguém abre um (o modal, a gaveta e o Base UI deles ficam fora da carga da página),
+// Painéis só são baixados quando alguém abre um (o modal, a gaveta e o conteúdo deles ficam fora da carga da página),
 // ou em segundo plano depois que a página abriu. Um carregador por painel: o mesmo import() serve aos dois casos,
 // e o navegador baixa cada arquivo uma vez só.
 const CARREGAR = {
@@ -46,13 +49,6 @@ interface Dados {
   alertas: Alertas | null;
   prefs: Prefs;
   ultima_visita: string | null;
-}
-interface Filtros {
-  hardware: string[];
-  categoria: { v: string; n: number }[];
-  loja: { v: string; n: number }[];
-  canal: { v: string; n: number }[];
-  ultima_oferta: string | null;
 }
 
 // ---------------------------------------------------------- visitante: os dados ficam neste navegador
@@ -105,31 +101,37 @@ function contarVisita() {
 type Reabrir = "canais" | "alertas" | "montar" | null;
 type Aba = NonNullable<Prefs["aba"]>;
 
-/** Entrada: confere a sessão e abre o site, logado ou como visitante. */
-export function Radar() {
-  const [usuario, setUsuario] = useState<Usuario | null | undefined>(undefined);
+/** Entrada: abre o site com a sessão e a primeira tela que o servidor já montou, logado ou como visitante. */
+export function Radar({ inicial }: { inicial: Inicial }) {
+  const [usuario, setUsuario] = useState<Usuario | null | undefined>(inicial.usuario);
+  // o que o servidor buscou só vale para quem estava na sessão ao abrir a página; ao entrar ou sair, busca de novo
+  const [doServidor, setDoServidor] = useState<Inicial | null>(inicial);
   const [reabrir, setReabrir] = useState<Reabrir>(null); // painel que estava aberto quando pediu o login
   const conferir = useCallback(() => {
+    setDoServidor(null);
     api<{ usuario: Usuario | null }>("/api/auth/eu").then((r) => setUsuario(r.usuario)).catch(() => setUsuario(null));
   }, []);
   useEffect(() => {
-    conferir();
     contarVisita();
-    const sair = () => setUsuario(null);
+    const sair = () => {
+      setDoServidor(null);
+      setUsuario(null);
+    };
     window.addEventListener("radar:sair", sair);
     return () => window.removeEventListener("radar:sair", sair);
-  }, [conferir]);
+  }, []);
 
   return (
     <>
       {usuario === undefined ? <Carregando tela />
-        : <ComDados key={usuario?.id ?? "visitante"} usuario={usuario} reabrir={reabrir}
+        : <ComDados key={usuario?.id ?? "visitante"} usuario={usuario} inicial={doServidor} reabrir={reabrir}
           onEntrou={(r) => {
             setReabrir(r);
             conferir();
           }}
           onSair={async () => {
             await api("/api/auth/sair", { method: "POST" }).catch(() => {});
+            setDoServidor(null);
             setReabrir(null);
             setUsuario(null);
           }} />}
@@ -139,20 +141,30 @@ export function Radar() {
 
 interface PropsDados {
   usuario: Usuario | null;
+  inicial: Inicial | null;
   reabrir: Reabrir;
   onEntrou: (reabrir: Reabrir) => void;
   onSair: () => void;
 }
 
-function ComDados({ usuario, ...resto }: PropsDados) {
-  // visitante lê do navegador na hora; conta busca no servidor (e recebe o que o visitante tinha montado)
-  const [dados, setDados] = useState<Dados | null>(() => (usuario ? null : lerLocal()));
+function ComDados({ usuario, inicial, ...resto }: PropsDados) {
+  // Conta: os dados vêm do servidor (no HTML) ou da API, depois de entrar. Visitante: a tela abre com o padrão,
+  // igual à que o servidor desenhou, e o Site aplica o que está neste navegador logo depois (ver aplicar).
+  const [dados, setDados] = useState<Dados | null>(() => (usuario ? inicial?.dados ?? null : VAZIO));
   useEffect(() => {
-    if (!usuario) return;
+    if (!usuario || dados) return;
     api<Dados>("/api/usuario").then(levarParaConta).then(setDados).catch(() => {});
-  }, [usuario]);
+  }, [usuario, dados]);
   if (!dados) return <Carregando tela />;
-  return <Site usuario={usuario} dados={dados} {...resto} />;
+  return <Site usuario={usuario} dados={dados} inicial={inicial} {...resto} />;
+}
+
+/** Resposta do /api/ofertas: resumo por categoria (Hardware), uma página com o total (Todas) ou a lista. */
+function separar(r: RespostaOfertas | undefined) {
+  if (Array.isArray(r)) return { ofertas: r, total: null, resumo: null };
+  if (!Array.isArray(r?.ofertas)) return null;
+  if ("resumo" in r) return { ofertas: r.ofertas, total: null, resumo: r.resumo };
+  return { ofertas: r.ofertas, total: { total: r.total, paginas: r.paginas }, resumo: null };
 }
 
 function useAtrasado<T>(valor: T, ms = 250) {
@@ -171,16 +183,17 @@ type PainelAberto =
   | { t: "login"; motivo?: string; depois?: Reabrir }
   | null;
 
-function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dados: Dados }) {
+function Site({ usuario, dados, inicial, reabrir, onEntrou, onSair }: PropsDados & { dados: Dados }) {
   const salvar = usuario ? salvarConta : salvarLocal;
-  const visitaAnterior = dados.ultima_visita; // "novo" = chegou depois da sua última visita
+  // "novo" = chegou depois da sua última visita
+  const [visitaAnterior, setVisitaAnterior] = useState(dados.ultima_visita);
   const [pc, setPc] = useState<ItemPC[]>(dados.meu_pc ?? []);
   const [prefs, setPrefs] = useState<Prefs>(dados.prefs ?? {});
-  const [filtros, setFiltros] = useState<Filtros | null>(null);
+  const [filtros, setFiltros] = useState<Filtros | null>(inicial?.filtros ?? null);
   const hw = filtros?.hardware ?? HW_PADRAO;
   const [alertas, setAlertas] = useState<Alertas>(dados.alertas ?? alertasPadrao(HW_PADRAO));
 
-  const [aba, setAba] = useState<Aba>(prefs.aba ?? "hardware");
+  const [aba, setAba] = useState<Aba>(usuario ? prefs.aba ?? "hardware" : inicial?.aba ?? "hardware");
   const [categoria, setCategoria] = useState("");
   const [q, setQ] = useState("");
   const [loja, setLoja] = useState("");
@@ -190,8 +203,11 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   const [dias, setDias] = useState("7");
   const [ordem, setOrdem] = useState("");
   const [soCompat, setSoCompat] = useState(false);
-  const [ofertas, setOfertas] = useState<Oferta[] | null>(null);
-  const [total, setTotal] = useState<{ total: number; paginas: number } | null>(null); // só na aba "Todas"
+  // a primeira lista pode já ter vindo pronta do servidor (e a busca que a gerou, para não repetir)
+  const primeira = useRef(inicial?.ofertas ?? null);
+  const [ofertas, setOfertas] = useState<Oferta[] | null>(() => separar(inicial?.ofertas?.r)?.ofertas ?? null);
+  const [total, setTotal] = useState(() => separar(inicial?.ofertas?.r)?.total ?? null); // só na aba "Todas"
+  const [resumo, setResumo] = useState(() => separar(inicial?.ofertas?.r)?.resumo ?? null); // só na aba Hardware
   const [cupons, setCupons] = useState<CupomTela[] | null>(null);
   const [recarga, setRecarga] = useState(0);
   const [painel, setPainel] = useState<PainelAberto>(reabrir ? { t: reabrir } : null);
@@ -213,10 +229,26 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   const fecharModal = useCallback(() => setPainel(null), []);
   const fecharGaveta = useCallback(() => setGaveta(false), []);
 
+  // A tela abre igual à que o servidor desenhou; depois de montada, entra o que só o navegador sabe:
+  // os dados do visitante (localStorage) ou, na conta, o que ele tinha montado como visitante antes de entrar.
+  const aplicar = useCallback((d: Dados) => {
+    setPc(d.meu_pc ?? []);
+    prefsRef.current = d.prefs ?? {};
+    setPrefs(d.prefs ?? {});
+    setAlertas(d.alertas ?? alertasPadrao(HW_PADRAO));
+    setVisitaAnterior(d.ultima_visita);
+    if (d.prefs?.aba) setAba(d.prefs.aba);
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- o localStorage só existe depois de montar (o HTML veio sem ele)
+    if (!usuario) aplicar(lerLocal());
+    else if (inicial?.dados) levarParaConta(dados).then((d) => d !== dados && aplicar(d)).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- só ao abrir
   // ---------------------------------------------------------- filtros (categorias, lojas, canais)
   const carregarFiltros = useCallback(() => api<Filtros>("/api/filtros").then(setFiltros), []);
+  const filtrosProntos = useRef(!!inicial?.filtros);
   useEffect(() => {
-    api<Filtros>("/api/filtros").then(setFiltros).catch(() => {});
+    if (!filtrosProntos.current) api<Filtros>("/api/filtros").then(setFiltros).catch(() => {});
     const t = setInterval(() => {
       carregarFiltros().catch(() => {});
       setRecarga((n) => n + 1);
@@ -250,28 +282,17 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   useEffect(() => {
     if (aba === "cupons") return;
     let vivo = true;
-    const p = new URLSearchParams({ q: qA, categoria: aba === "tudo" ? categoria : "", loja, canal, min: minA, max: maxA, dias, ordem });
-    if (aba === "hardware") {
-      p.set("grupo", "hardware");
-      p.set("limite", "500");
-    }
-    if (pcJson !== "[]") {
-      p.set("pc", pcJson);
-      if (soCompat) p.set("so_compat", "1");
-    }
-    for (const [k, v] of [...p]) if (!v) p.delete(k);
-    // "Todas": a API devolve só a página pedida e o total, em vez de todas as ofertas de uma vez
-    if (aba === "tudo") p.set("pagina", String(pagina));
-    type Pagina = { ofertas: Oferta[]; total: number; paginas: number };
-    api<Oferta[] | Pagina>("/api/ofertas?" + p).then((r) => {
-      if (!vivo) return;
-      if (Array.isArray(r)) {
-        setOfertas(r);
-        setTotal(null);
-      } else if (Array.isArray(r?.ofertas)) {
-        setOfertas(r.ofertas);
-        setTotal({ total: r.total, paginas: r.paginas });
-      }
+    const p = paramsOfertas({ aba, categoria, q: qA, loja, canal, min: minA, max: maxA, dias, ordem, pc: pcJson, soCompat, pagina });
+    // a mesma busca que o servidor já respondeu no HTML: não pede de novo (só vale uma vez, ao abrir)
+    const veioPronta = primeira.current?.params === p && recarga === 0;
+    primeira.current = null;
+    if (veioPronta) return;
+    api<RespostaOfertas>("/api/ofertas?" + p).then((r) => {
+      const s = separar(r);
+      if (!vivo || !s) return;
+      setOfertas(s.ofertas);
+      setTotal(s.total);
+      setResumo(s.resumo);
     }).catch(() => {});
     return () => {
       vivo = false;
@@ -332,9 +353,15 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   }, []);
 
   // ---------------------------------------------------------- tela
-  const ehNovo = useCallback((o: Oferta) => !!visitaAnterior && new Date(o.data) > new Date(visitaAnterior), [visitaAnterior]);
+  const ehNova = useCallback((data: string) => !!visitaAnterior && new Date(data) > new Date(visitaAnterior), [visitaAnterior]);
+  const ehNovo = useCallback((o: Oferta) => ehNova(o.data), [ehNova]);
+  // na aba Hardware só chegam as primeiras de cada categoria: as contas usam o resumo de todas
+  const resumoHw = aba === "hardware" ? resumo : null;
   const lista = useMemo(() => ofertas ?? [], [ofertas]);
-  const novos = aba === "cupons" ? 0 : lista.filter(ehNovo).length;
+  const novos = aba === "cupons" ? 0
+    : resumoHw ? Object.values(resumoHw).reduce((a, r) => a + r.datas.filter(ehNova).length, 0)
+      : lista.filter(ehNovo).length;
+  const nLista = resumoHw ? Object.values(resumoHw).reduce((a, r) => a + r.n, 0) : lista.length;
   const addPc = useCallback((o: Oferta) => mudarPc([...pc, itemPC(o)]), [pc, mudarPc]);
   const abrirProduto = useCallback((o: Oferta) => setPainel({ t: "produto", o }), []);
 
@@ -344,12 +371,13 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
     setAba(nova);
     setCategoria(cat);
     mudarPrefs({ aba: nova });
+    document.cookie = `${COOKIE_ABA}=${nova}; path=/; max-age=31536000; samesite=lax`; // o servidor abre a próxima visita nela
     scrollTo(0, 0);
   }
 
   const emCupons = aba === "cupons";
   const nFiltros = (emCupons ? [loja, canal, dias !== "7"] : [loja, canal, min, max, ordem, dias !== "7", soCompat]).filter(Boolean).length;
-  const contagem = emCupons ? cupons && `${cupons.length} cupo${cupons.length === 1 ? "m" : "ns"}` : ofertas && (aba === "tudo" && total ? `${total.total.toLocaleString("pt-BR")} ofertas` : `${lista.length} ofertas`);
+  const contagem = emCupons ? cupons && `${cupons.length} cupo${cupons.length === 1 ? "m" : "ns"}` : ofertas && (aba === "tudo" && total ? `${total.total.toLocaleString("pt-BR")} ofertas` : `${nLista} ofertas`);
   const todasCats = filtros ? [{ v: "", n: filtros.categoria.reduce((a, c) => a + c.n, 0) }, ...filtros.categoria] : [];
   // no celular os botões do topo viram só ícone
   const soIcone = "max-md:size-8 max-md:px-0";
@@ -359,7 +387,7 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
         <div className="px-4 md:px-6">
           <div className="flex flex-wrap items-center gap-2 pt-4 md:flex-nowrap md:gap-4">
             <h1 className="flex items-center gap-2 font-heading text-base font-semibold whitespace-nowrap">
-              <Ic n="radar" className="size-5 text-primary dark:text-sidebar-primary" /><span className="max-sm:sr-only">Radar de Promoções</span>
+              <Ic n="radar" className="size-5 text-primary dark:text-sidebar-primary" /><span className="max-sm:sr-only">Radar Promo</span>
             </h1>
             <div className="relative order-3 min-w-0 basis-full md:order-none md:flex-1 md:basis-auto">
               <Ic n="busca" className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
@@ -410,7 +438,7 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
             <span className="ml-auto pb-2 text-xs text-muted-foreground max-md:hidden" aria-live="polite">
               {contagem}
               {novos > 0 && ` · ${novos} novas desde sua última visita`}
-              {filtros?.ultima_oferta && ` · última coletada ${quando(filtros.ultima_oferta)}`}
+              {filtros?.ultima_oferta && <> · última coletada <Quando iso={filtros.ultima_oferta} /></>}
             </span>
           </div>
         </div>
@@ -482,13 +510,15 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
           ) : aba === "hardware" ? hw.map((cat) => {
             const itens = lista.filter((o) => o.categoria === cat);
             if (!itens.length) return null;
-            const nNovos = itens.filter(ehNovo).length;
+            const r = resumoHw?.[cat];
+            const n = r?.n ?? itens.length;
+            const nNovos = r ? r.datas.filter(ehNova).length : itens.filter(ehNovo).length;
             return (
               <SecaoHw key={cat}>
                 <div className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 md:flex-nowrap">
                   <h2 className="font-heading text-lg font-semibold whitespace-nowrap">{cat}</h2>
                   <span className="order-3 basis-full text-sm text-muted-foreground md:order-none md:basis-auto">
-                    {itens.length} oferta{itens.length > 1 ? "s" : ""} · a partir de {brl(Math.min(...itens.map((o) => o.preco)))}
+                    {n} oferta{n > 1 ? "s" : ""} · a partir de {brl(r?.min ?? Math.min(...itens.map((o) => o.preco)))}
                     {nNovos > 0 && <> · <b className="font-medium text-foreground">{nNovos} nova{nNovos > 1 ? "s" : ""}</b></>}
                   </span>
                   <Button variant="link" className="t-learn ml-auto px-0 dark:text-sidebar-primary" onClick={() => mudarAba("tudo", cat)}>
@@ -572,7 +602,7 @@ function Contador({ n }: { n: number }) {
   return <Badge variant="secondary" className={cn(animar && "t-pop", "tabular-nums")}>{n}</Badge>;
 }
 
-/** Navegação entre as páginas da aba "Todas as ofertas" (Pagination do shadcn). */
+/** Navegação entre as páginas da aba "Todas as ofertas". */
 function Paginas({ atual, total, onIr }: { atual: number; total: number; onIr: (n: number) => void }) {
   // links de verdade (abrem em outra aba com o botão do meio); o clique normal só troca a página aqui
   const ir = (n: number) => (e: React.MouseEvent) => {

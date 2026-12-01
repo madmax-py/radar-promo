@@ -1,4 +1,4 @@
-# Radar de Promoções: estudo técnico
+# Radar Promo: estudo técnico
 
 Documento pessoal para entender (e saber explicar) as escolhas técnicas do projeto.
 Cada seção responde três perguntas: **o que é**, **onde está no projeto** e **por que foi escolhido**.

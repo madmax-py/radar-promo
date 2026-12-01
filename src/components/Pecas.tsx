@@ -1,12 +1,12 @@
 "use client";
 /** Pedaços de interface reaproveitados nos cards, no Meu PC, no montador e na troca de peça. */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Ic, type NomeIcone } from "./Icones";
-import { brl, DICA_EST, type Nivel, type Resultado } from "./util";
+import { brl, DICA_EST, quando, type Nivel, type Resultado } from "./util";
 
 // ---------------------------------------------------------- entrada animada, menos no carregamento da página
 let paginaPronta = false;
@@ -90,10 +90,39 @@ export function CompatTag({ n, curto }: { n?: "erro" | "aviso" | "ok" | null; cu
   return <Selo tom={n} icone={ICO_COMPAT[n]}>{curto ? breve : longo}</Selo>;
 }
 
+/**
+ * Foto do produto. Sem link, ou com um link que não carrega (os do Telegram expiram), aparece um ícone de
+ * "sem imagem" sobre fundo cinza no lugar do espaço em branco. Vai dentro de um elemento com
+ * `relative grid place-items-center overflow-hidden` (a caixa), que define o tamanho.
+ */
+export function Foto({ src, icone = "size-6" }: { src: string | null | undefined; icone?: string }) {
+  const [falhou, setFalhou] = useState<string | null>(null); // o link que falhou (outro link tenta de novo)
+  const ref = useRef<HTMLImageElement>(null);
+  // a imagem pode ter falhado antes de o React assumir a página (veio no HTML): aí o onError não dispara
+  useEffect(() => {
+    const img = ref.current;
+    if (img?.complete && !img.naturalWidth) setFalhou(img.getAttribute("src"));
+  }, [src]);
+  if (!src || falhou === src) {
+    return <Ic n="caixa" className={cn("text-muted-foreground/70", icone)} />;
+  }
+  return (
+    // <img> simples: o next/image passaria cada foto pelo otimizador do servidor, e estes links são externos e expiram
+    // eslint-disable-next-line @next/next/no-img-element
+    <img ref={ref} src={src} alt="" loading="lazy" decoding="async" onError={() => setFalhou(src)}
+      className="absolute inset-0 size-full bg-white object-contain" />
+  );
+}
+
+/** Caixa da foto: fundo cinza, que só aparece quando não há imagem. */
+export const CAIXA_FOTO = "relative grid shrink-0 place-items-center overflow-hidden bg-muted"; // shrink-0: numa coluna flex, não encolhe abaixo da proporção
+
 export function Miniatura({ imagem, className }: { imagem: string | null; className?: string }) {
-  return imagem
-    ? <div className={cn("size-14 shrink-0 rounded-lg border bg-white bg-contain bg-center bg-no-repeat", className)} style={{ backgroundImage: `url("${imagem}")` }} />
-    : <div className={cn("grid size-14 shrink-0 place-items-center rounded-lg border bg-muted text-muted-foreground", className)}><Ic n="caixa" className="size-5" /></div>;
+  return (
+    <div className={cn(CAIXA_FOTO, "size-14 shrink-0 rounded-lg border", className)}>
+      <Foto src={imagem} icone="size-5" />
+    </div>
+  );
 }
 
 /** "≈ R$ 1.282 no cartão em 10x" */
@@ -177,6 +206,16 @@ export function ValorSub({ children, title }: { children: ReactNode; title?: str
   return <span className="text-xs text-muted-foreground tabular-nums" title={title}>{children}</span>;
 }
 
+const nenhum = () => () => {};
+/**
+ * "há 5 min" / data e hora. Só aparece no navegador: no servidor o relógio e o fuso são outros
+ * (o HTML diria outra coisa e o React reclamaria ao assumir a página).
+ */
+export function Quando({ iso }: { iso: string }) {
+  const noNavegador = useSyncExternalStore(nenhum, () => true, () => false);
+  return <time dateTime={iso}>{noNavegador ? quando(iso) : null}</time>;
+}
+
 /** "Carregando…" pequeno, ou no meio da tela inteira. */
 export function Carregando({ texto = "Carregando…", tela }: { texto?: string; tela?: boolean }) {
   return <p className={cn("text-sm", tela ? "py-32 text-center" : "mt-4")}><Shimmer texto={texto} /></p>;
@@ -193,7 +232,7 @@ export function MsgErro({ children, className }: { children: ReactNode; classNam
 
 const ICO_AVISO = { erro: "erro", aviso: "aviso", ok: "ok" } as const;
 
-/** Alerta do shadcn (sucesso, erro, atenção). */
+/** Alerta (sucesso, erro, atenção). */
 export function Aviso({ tom, children, className }: { tom: keyof typeof TOM; children: ReactNode; className?: string }) {
   return (
     <Alert variant={tom === "erro" ? "destructive" : "default"} role="status"
