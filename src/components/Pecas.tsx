@@ -1,8 +1,34 @@
 "use client";
 /** Pedaços de interface reaproveitados nos cards, no Meu PC, no montador e na troca de peça. */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Ic } from "./Icones";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Ic, type NomeIcone } from "./Icones";
 import { brl, DICA_EST, type Nivel, type Resultado } from "./util";
+
+// ---------------------------------------------------------- entrada animada, menos no carregamento da página
+let paginaPronta = false;
+
+/** Chamado depois que o primeiro conteúdo da página aparece: daí em diante, o que entra na tela é animado. */
+export function marcarPaginaPronta() {
+  paginaPronta = true;
+}
+
+/** Trocar de aba conta como abrir outra página: o que aparece até os dados da aba chegarem fica parado. */
+export function suspenderEntrada() {
+  paginaPronta = false;
+}
+
+/**
+ * true se o componente apareceu depois do carregamento da página (filtro, aba, recarga…), e então
+ * pode tocar a animação de entrada. O que já vem no carregamento aparece parado.
+ */
+export function useEntrada() {
+  const [animar] = useState(() => paginaPronta);
+  return animar;
+}
 
 /** Troca o conteúdo do botão por um instante (copiado, adicionado). */
 export function useConfirmacao(ms = 1200) {
@@ -16,7 +42,7 @@ export function useConfirmacao(ms = 1200) {
   }] as const;
 }
 
-export function CupomBtn({ cupom, dica = "Copiar cupom" }: { cupom: string; dica?: string }) {
+export function CupomBtn({ cupom, dica = "Copiar cupom", grande }: { cupom: string; dica?: string; grande?: boolean }) {
   const [estado, setEstado] = useState<"" | "ok" | "falhou">("");
   const t = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(t.current), []);
@@ -29,28 +55,45 @@ export function CupomBtn({ cupom, dica = "Copiar cupom" }: { cupom: string; dica
     (navigator.clipboard ? navigator.clipboard.writeText(cupom) : Promise.reject()).then(() => fim("ok"), () => fim("falhou"));
   };
   return (
-    <button className="cupom" title={dica} onClick={copiar}>
+    <Button variant="outline" size={grande ? "sm" : "xs"} title={dica} onClick={copiar}
+      className="border-dashed border-warning bg-warning-muted font-semibold text-warning hover:border-solid hover:bg-warning-muted hover:text-warning dark:border-warning dark:bg-warning-muted dark:hover:bg-warning-muted">
       {estado === "ok" ? <><Ic n="ok" />Copiado</> : estado === "falhou" ? <>Copie: {cupom}</> : <><Ic n="cupom" />{cupom}</>}
-    </button>
+    </Button>
+  );
+}
+
+/** Cores dos níveis (erro, aviso, ok) para selos. */
+export const TOM = {
+  erro: "bg-destructive-muted text-destructive",
+  aviso: "bg-warning-muted text-warning",
+  ok: "bg-success-muted text-success",
+} as const;
+
+export function Selo({ tom, icone, children, title }: { tom?: keyof typeof TOM; icone?: NomeIcone; children: ReactNode; title?: string }) {
+  return (
+    <Badge variant="secondary" title={title} className={tom && TOM[tom]}>
+      {icone && <Ic n={icone} />}{children}
+    </Badge>
   );
 }
 
 const COMPAT = {
-  erro: ["c-erro", "erro", "Não encaixa no seu PC", "Não encaixa"],
-  aviso: ["c-aviso", "aviso", "Confira compatibilidade", "Confira"],
-  ok: ["c-ok", "ok", "Compatível", "Compatível"],
+  erro: ["Não encaixa no seu PC", "Não encaixa"],
+  aviso: ["Confira compatibilidade", "Confira"],
+  ok: ["Compatível", "Compatível"],
 } as const;
+const ICO_COMPAT = { erro: "erro", aviso: "aviso", ok: "ok" } as const;
 
 export function CompatTag({ n, curto }: { n?: "erro" | "aviso" | "ok" | null; curto?: boolean }) {
   if (!n) return null;
-  const [cls, icone, longo, breve] = COMPAT[n];
-  return <span className={`tag ${cls}`}><Ic n={icone} />{curto ? breve : longo}</span>;
+  const [longo, breve] = COMPAT[n];
+  return <Selo tom={n} icone={ICO_COMPAT[n]}>{curto ? breve : longo}</Selo>;
 }
 
-export function Miniatura({ imagem }: { imagem: string | null }) {
+export function Miniatura({ imagem, className }: { imagem: string | null; className?: string }) {
   return imagem
-    ? <div className="mini" style={{ backgroundImage: `url("${imagem}")` }} />
-    : <div className="mini vazio"><Ic n="caixa" /></div>;
+    ? <div className={cn("size-14 shrink-0 rounded-lg border bg-white bg-contain bg-center bg-no-repeat", className)} style={{ backgroundImage: `url("${imagem}")` }} />
+    : <div className={cn("grid size-14 shrink-0 place-items-center rounded-lg border bg-muted text-muted-foreground", className)}><Ic n="caixa" className="size-5" /></div>;
 }
 
 /** "≈ R$ 1.282 no cartão em 10x" */
@@ -63,15 +106,25 @@ export function ParcTxt({ o }: { o: { preco_parcelado: number | null; parcelado_
   );
 }
 
-const ICO_NIVEL: Record<Nivel, "erro" | "aviso" | "info" | "ok"> = { erro: "erro", aviso: "aviso", info: "info", ok: "ok" };
+const ICO_NIVEL: Record<Nivel, NomeIcone> = { erro: "erro", aviso: "aviso", info: "info", ok: "ok" };
+const COR_NIVEL: Record<Nivel, string> = {
+  erro: "text-destructive",
+  aviso: "[&>svg]:text-warning",
+  info: "text-muted-foreground",
+  ok: "text-muted-foreground [&>svg]:text-success",
+};
 
 export function MsgsCompat({ lista }: { lista: Resultado[] }) {
-  return <>{lista.map((c, i) => <div key={i} className={`cmsg ${c.nivel}`}><Ic n={ICO_NIVEL[c.nivel]} /><span>{c.msg}</span></div>)}</>;
+  return <>{lista.map((c, i) => (
+    <div key={i} className={cn("flex gap-2 py-1 text-sm t-entrar [&>svg]:mt-0.5", COR_NIVEL[c.nivel])}>
+      <Ic n={ICO_NIVEL[c.nivel]} /><span>{c.msg}</span>
+    </div>
+  ))}</>;
 }
 
 export function Specs({ specs }: { specs?: string[] }) {
   if (!specs?.length) return null;
-  return <div className="specs">{specs.map((s) => <span key={s} className="spec">{s}</span>)}</div>;
+  return <div className="flex flex-wrap gap-1">{specs.map((s) => <Badge key={s} variant="outline">{s}</Badge>)}</div>;
 }
 
 export function LinkCanal({ o }: { o: { link: string | null; link_direto?: string | null } }) {
@@ -79,81 +132,74 @@ export function LinkCanal({ o }: { o: { link: string | null; link_direto?: strin
   return <> · <a href={o.link} target="_blank" rel="noopener noreferrer" title="Link original do post (afiliado)">link do canal</a></>;
 }
 
-/** Fecha o painel em volta (com a animação de saída); fora de um painel, usa o onClick. */
-const FecharPainelCtx = createContext<(() => void) | null>(null);
-
-export function Fechar({ onClick }: { onClick: () => void }) {
-  const fecharPainel = useContext(FecharPainelCtx);
-  return <button className="btn ico fechar" aria-label="Fechar" onClick={fecharPainel ?? onClick}><Ic n="x" /></button>;
-}
-
 /** Texto de "carregando" com um brilho passando (transitions.dev: shimmer text). */
 export function Shimmer({ texto }: { texto: string }) {
   return <span className="t-shimmer" data-text={texto}>{texto}</span>;
 }
 
-/** Lê uma duração do CSS em ms. O navegador pode devolver "350ms" ou ".35s". */
-function msCss(nome: string, padrao: number) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
-  const n = parseFloat(v);
-  if (!Number.isFinite(n)) return padrao;
-  return v.endsWith("ms") ? n : v.endsWith("s") ? n * 1000 : n;
+/**
+ * Uma peça numa lista (Meu PC, troca, montador): foto, informações, valor e, à direita, as ações.
+ * No celular as ações descem para uma linha abaixo do valor.
+ */
+export function LinhaPeca({ imagem, tom, info, valor, acoes }: {
+  imagem: string | null; tom?: "erro" | "aviso" | ""; info: ReactNode; valor: ReactNode; acoes?: ReactNode;
+}) {
+  return (
+    <div className={cn("grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 border-b py-3 text-sm t-surgir md:grid-cols-[3.5rem_minmax(0,1fr)_auto]",
+      tom && cn("-mx-2 my-1 rounded-lg border-transparent px-2", tom === "erro" ? "bg-destructive-muted" : "bg-warning-muted"))}>
+      <Miniatura imagem={imagem} className="row-span-2" />
+      <div className="col-start-2 flex min-w-0 flex-col gap-1">{info}</div>
+      <div className="col-start-2 row-start-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">{valor}</div>
+      {acoes && (
+        <div className="col-start-2 row-start-3 mt-1 flex items-center gap-2 md:col-start-3 md:row-span-2 md:row-start-1 md:mt-0 md:flex-col md:items-end">
+          {acoes}
+        </div>
+      )}
+    </div>
+  );
 }
 
-/**
- * Modal centralizado (cresce do centro) ou gaveta lateral (desliza da direita), com fundo escuro.
- * Esc, clique fora e o botão Fechar tocam a animação de saída antes de desmontar.
- */
-export function Painel({ tipo, onFechar, children, largo, estreito }: {
-  tipo: "modal" | "gaveta"; onFechar: () => void; children: ReactNode; largo?: boolean; estreito?: boolean;
-}) {
-  const [fase, setFase] = useState<"entrando" | "aberto" | "fechando">("entrando");
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+/** Linha pequena acima do título da peça (categoria, loja, quando). */
+export function CatPeca({ children }: { children: ReactNode }) {
+  return <span className="text-xs text-muted-foreground">{children}</span>;
+}
 
-  useEffect(() => {
-    // dois quadros: o navegador pinta o estado inicial antes de começar a transição.
-    // Em aba escondida o requestAnimationFrame pausa; o setTimeout garante que o painel abre mesmo assim.
-    const abrir = () => setFase((f) => (f === "entrando" ? "aberto" : f));
-    let r2 = 0;
-    const r1 = requestAnimationFrame(() => {
-      r2 = requestAnimationFrame(abrir);
-    });
-    const reserva = setTimeout(abrir, 60);
-    return () => {
-      cancelAnimationFrame(r1);
-      cancelAnimationFrame(r2);
-      clearTimeout(reserva);
-      clearTimeout(timer.current);
-    };
-  }, []);
+export function TituloPeca({ href, children }: { href?: string | null; children: ReactNode }) {
+  if (!href) return <span className="font-medium">{children}</span>;
+  return <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium no-underline hover:underline">{children}</a>;
+}
 
-  const fechando = useRef(false);
-  const fechar = useCallback(() => {
-    if (fechando.current) return;
-    fechando.current = true;
-    setFase("fechando");
-    const ms = tipo === "modal" ? msCss("--modal-close-dur", 150) : msCss("--panel-close-dur", 350);
-    const reduzido = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    timer.current = setTimeout(onFechar, reduzido ? 0 : ms);
-  }, [tipo, onFechar]);
+/** Valor em destaque e a linha menor ao lado ("R$ 999 · ≈ R$ 1.175 no cartão"). */
+export function Valor({ children, title }: { children: ReactNode; title?: string }) {
+  return <b className="font-semibold tabular-nums" title={title}>{children}</b>;
+}
+export function ValorSub({ children, title }: { children: ReactNode; title?: string }) {
+  return <span className="text-xs text-muted-foreground tabular-nums" title={title}>{children}</span>;
+}
 
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && fechar();
-    document.addEventListener("keydown", k);
-    return () => document.removeEventListener("keydown", k);
-  }, [fechar]);
+/** "Carregando…" pequeno, ou no meio da tela inteira. */
+export function Carregando({ texto = "Carregando…", tela }: { texto?: string; tela?: boolean }) {
+  return <p className={cn("text-sm", tela ? "py-32 text-center" : "mt-4")}><Shimmer texto={texto} /></p>;
+}
 
-  const aberto = fase === "aberto";
-  const classe = tipo === "modal"
-    ? `t-modal${aberto ? " is-open" : fase === "fechando" ? " is-closing" : ""}`
-    : "t-gaveta";
+/** Texto pequeno e apagado, para explicações. */
+export function Nota({ children, className }: { children: ReactNode; className?: string }) {
+  return <p className={cn("mt-4 text-xs text-muted-foreground", className)}>{children}</p>;
+}
+
+export function MsgErro({ children, className }: { children: ReactNode; className?: string }) {
+  return <p role="alert" className={cn("mt-4 text-sm text-destructive t-entrar", className)}>{children}</p>;
+}
+
+const ICO_AVISO = { erro: "erro", aviso: "aviso", ok: "ok" } as const;
+
+/** Alerta do shadcn (sucesso, erro, atenção). */
+export function Aviso({ tom, children, className }: { tom: keyof typeof TOM; children: ReactNode; className?: string }) {
   return (
-    <FecharPainelCtx.Provider value={fechar}>
-      <div className="fundo t-fundo" data-open={aberto} onClick={fechar} />
-      <div className={`painel ${tipo}${largo ? " largo" : estreito ? " estreito" : ""} ${classe}`} data-open={tipo === "gaveta" ? aberto : undefined}
-        role="dialog" aria-modal="true">
-        {children}
-      </div>
-    </FecharPainelCtx.Provider>
+    <Alert variant={tom === "erro" ? "destructive" : "default"} role="status"
+      className={cn("mt-4 t-entrar", tom === "ok" && "*:[svg]:text-success", tom === "aviso" && "*:[svg]:text-warning", className)}>
+      <Ic n={ICO_AVISO[tom]} />
+      <AlertDescription className={cn(tom === "erro" && "text-destructive")}>{children}</AlertDescription>
+    </Alert>
   );
 }

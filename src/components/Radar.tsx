@@ -1,18 +1,45 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
+import {
+  Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious,
+} from "@/components/ui/pagination";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Usuario } from "@/lib/auth";
-import { AlertasPainel, alertasPadrao, notificar, passaFiltro } from "./AlertasPainel";
-import { CanaisPainel } from "./CanaisPainel";
+import { cn } from "@/lib/utils";
+import { alertasPadrao, notificar, passaFiltro } from "./alertas";
 import { Cartao } from "./Cartao";
-import { Ic, SpriteIcones } from "./Icones";
+import { Ic } from "./Icones";
 import { CuponsLista, type CupomTela } from "./Cupons";
-import { Login } from "./Login";
-import { MeuPC } from "./MeuPC";
-import { MontadorPainel } from "./MontadorPainel";
-import { ProdutoModal } from "./ProdutoModal";
-import { Painel, Shimmer } from "./Pecas";
-import { api, brl, HW_PADRAO, itemPC, paraCompat, quando, type Alertas, type ItemPC, type Oferta, type Prefs } from "./util";
+import { Carregando, marcarPaginaPronta, suspenderEntrada, useEntrada } from "./Pecas";
+import { api, brl, HW_PADRAO, itemPC, paginasVisiveis, paraCompat, quando, type Alertas, type ItemPC, type Oferta, type Prefs } from "./util";
+
+// Painéis só são baixados quando alguém abre um (o modal, a gaveta e o Base UI deles ficam fora da carga da página),
+// ou em segundo plano depois que a página abriu. Um carregador por painel: o mesmo import() serve aos dois casos,
+// e o navegador baixa cada arquivo uma vez só.
+const CARREGAR = {
+  Painel: () => import("./Painel"),
+  Login: () => import("./Login"),
+  ProdutoModal: () => import("./ProdutoModal"),
+  AlertasPainel: () => import("./AlertasPainel"),
+  MontadorPainel: () => import("./MontadorPainel"),
+  CanaisPainel: () => import("./CanaisPainel"),
+  MeuPC: () => import("./MeuPC"),
+};
+const Painel = lazy(() => CARREGAR.Painel().then((m) => ({ default: m.Painel })));
+const Login = lazy(() => CARREGAR.Login().then((m) => ({ default: m.Login })));
+const ProdutoModal = lazy(() => CARREGAR.ProdutoModal().then((m) => ({ default: m.ProdutoModal })));
+const AlertasPainel = lazy(() => CARREGAR.AlertasPainel().then((m) => ({ default: m.AlertasPainel })));
+const MontadorPainel = lazy(() => CARREGAR.MontadorPainel().then((m) => ({ default: m.MontadorPainel })));
+const CanaisPainel = lazy(() => CARREGAR.CanaisPainel().then((m) => ({ default: m.CanaisPainel })));
+const MeuPC = lazy(() => CARREGAR.MeuPC().then((m) => ({ default: m.MeuPC })));
 
 interface Dados {
   meu_pc: ItemPC[];
@@ -95,8 +122,7 @@ export function Radar() {
 
   return (
     <>
-      <SpriteIcones />
-      {usuario === undefined ? <p className="carregando"><Shimmer texto="Carregando…" /></p>
+      {usuario === undefined ? <Carregando tela />
         : <ComDados key={usuario?.id ?? "visitante"} usuario={usuario} reabrir={reabrir}
           onEntrou={(r) => {
             setReabrir(r);
@@ -125,7 +151,7 @@ function ComDados({ usuario, ...resto }: PropsDados) {
     if (!usuario) return;
     api<Dados>("/api/usuario").then(levarParaConta).then(setDados).catch(() => {});
   }, [usuario]);
-  if (!dados) return <p className="carregando"><Shimmer texto="Carregando…" /></p>;
+  if (!dados) return <Carregando tela />;
   return <Site usuario={usuario} dados={dados} {...resto} />;
 }
 
@@ -165,6 +191,7 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   const [ordem, setOrdem] = useState("");
   const [soCompat, setSoCompat] = useState(false);
   const [ofertas, setOfertas] = useState<Oferta[] | null>(null);
+  const [total, setTotal] = useState<{ total: number; paginas: number } | null>(null); // só na aba "Todas"
   const [cupons, setCupons] = useState<CupomTela[] | null>(null);
   const [recarga, setRecarga] = useState(0);
   const [painel, setPainel] = useState<PainelAberto>(reabrir ? { t: reabrir } : null);
@@ -182,10 +209,9 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
     setPrefs(novo);
     salvar({ prefs: novo });
   }, [salvar]);
-  const fechar = useCallback(() => {
-    setPainel(null);
-    setGaveta(false);
-  }, []);
+  // cada painel só fecha a si mesmo: a gaveta termina de sair depois que outro modal já pode ter aberto
+  const fecharModal = useCallback(() => setPainel(null), []);
+  const fecharGaveta = useCallback(() => setGaveta(false), []);
 
   // ---------------------------------------------------------- filtros (categorias, lojas, canais)
   const carregarFiltros = useCallback(() => api<Filtros>("/api/filtros").then(setFiltros), []);
@@ -200,6 +226,16 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
 
   // ---------------------------------------------------------- busca
   const qA = useAtrasado(q), minA = useAtrasado(min), maxA = useAtrasado(max);
+  const chaveFiltros = JSON.stringify([categoria, qA, loja, canal, minA, maxA, dias, ordem, soCompat]);
+  const [paginaDe, setPaginaDe] = useState({ chave: "", n: 1 });
+  // filtro mudou: volta para a página 1 (e esquece a antiga, para não reaparecer se o filtro voltar)
+  if (paginaDe.chave !== chaveFiltros) setPaginaDe({ chave: chaveFiltros, n: 1 });
+  const pagina = paginaDe.chave === chaveFiltros ? paginaDe.n : 1;
+  function irParaPagina(n: number) {
+    suspenderEntrada(); // trocar de página é como abrir outra: a lista nova aparece parada
+    setPaginaDe({ chave: chaveFiltros, n });
+    scrollTo(0, 0);
+  }
   const pcJson = JSON.stringify(paraCompat(pc));
   useEffect(() => {
     if (aba !== "cupons") return;
@@ -224,11 +260,39 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
       if (soCompat) p.set("so_compat", "1");
     }
     for (const [k, v] of [...p]) if (!v) p.delete(k);
-    api<Oferta[]>("/api/ofertas?" + p).then((r) => vivo && Array.isArray(r) && setOfertas(r)).catch(() => {});
+    // "Todas": a API devolve só a página pedida e o total, em vez de todas as ofertas de uma vez
+    if (aba === "tudo") p.set("pagina", String(pagina));
+    type Pagina = { ofertas: Oferta[]; total: number; paginas: number };
+    api<Oferta[] | Pagina>("/api/ofertas?" + p).then((r) => {
+      if (!vivo) return;
+      if (Array.isArray(r)) {
+        setOfertas(r);
+        setTotal(null);
+      } else if (Array.isArray(r?.ofertas)) {
+        setOfertas(r.ofertas);
+        setTotal({ total: r.total, paginas: r.paginas });
+      }
+    }).catch(() => {});
     return () => {
       vivo = false;
     };
-  }, [aba, categoria, qA, loja, canal, minA, maxA, dias, ordem, soCompat, pcJson, recarga]);
+  }, [aba, categoria, qA, loja, canal, minA, maxA, dias, ordem, soCompat, pcJson, recarga, pagina]);
+
+  // o conteúdo da página (ou da aba) já apareceu: daqui em diante, o que entra na tela é animado
+  useEffect(() => {
+    if (ofertas || cupons) marcarPaginaPronta();
+  }, [ofertas, cupons]);
+
+  // com a página já aberta e o navegador livre, baixa os painéis em segundo plano: o primeiro clique abre na hora
+  const temConteudo = !!(ofertas || cupons);
+  useEffect(() => {
+    if (!temConteudo) return;
+    const baixar = () => {
+      for (const carregar of Object.values(CARREGAR)) carregar().catch(() => {});
+    };
+    const id = "requestIdleCallback" in window ? requestIdleCallback(baixar, { timeout: 4000 }) : setTimeout(baixar, 2000);
+    return () => ("cancelIdleCallback" in window ? cancelIdleCallback(id as number) : clearTimeout(id as ReturnType<typeof setTimeout>));
+  }, [temConteudo]);
 
   // ---------------------------------------------------------- última visita
   const logado = !!usuario;
@@ -275,6 +339,8 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
   const abrirProduto = useCallback((o: Oferta) => setPainel({ t: "produto", o }), []);
 
   function mudarAba(nova: Aba, cat = "") {
+    // a aba nova aparece parada, como no carregamento; a entrada volta quando os dados dela chegam
+    if (nova !== aba) suspenderEntrada();
     setAba(nova);
     setCategoria(cat);
     mudarPrefs({ aba: nova });
@@ -283,135 +349,149 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
 
   const emCupons = aba === "cupons";
   const nFiltros = (emCupons ? [loja, canal, dias !== "7"] : [loja, canal, min, max, ordem, dias !== "7", soCompat]).filter(Boolean).length;
-  const contagem = emCupons ? cupons && `${cupons.length} cupo${cupons.length === 1 ? "m" : "ns"}` : ofertas && `${lista.length} ofertas`;
+  const contagem = emCupons ? cupons && `${cupons.length} cupo${cupons.length === 1 ? "m" : "ns"}` : ofertas && (aba === "tudo" && total ? `${total.total.toLocaleString("pt-BR")} ofertas` : `${lista.length} ofertas`);
   const todasCats = filtros ? [{ v: "", n: filtros.categoria.reduce((a, c) => a + c.n, 0) }, ...filtros.categoria] : [];
+  // no celular os botões do topo viram só ícone
+  const soIcone = "max-md:size-8 max-md:px-0";
   return (
     <>
-      <header>
-        <div className="wrap">
-          <div className="topo">
-            <h1 className="marca"><Ic n="radar" /><span className="marca-txt">Radar de Promoções</span></h1>
-            <div className="busca"><Ic n="busca" />
-              <input id="q" type="search" placeholder="Buscar: rtx 5060, ryzen 7, ssd 1tb, ddr5…" aria-label="Buscar ofertas"
-                autoFocus value={q} onChange={(e) => setQ(e.target.value)} />
+      <header className="border-b bg-background md:sticky md:top-0 md:z-20">
+        <div className="px-4 md:px-6">
+          <div className="flex flex-wrap items-center gap-2 pt-4 md:flex-nowrap md:gap-4">
+            <h1 className="flex items-center gap-2 font-heading text-base font-semibold whitespace-nowrap">
+              <Ic n="radar" className="size-5 text-primary dark:text-sidebar-primary" /><span className="max-sm:sr-only">Radar de Promoções</span>
+            </h1>
+            <div className="relative order-3 min-w-0 basis-full md:order-none md:flex-1 md:basis-auto">
+              <Ic n="busca" className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
+              <Input type="search" placeholder="Buscar: rtx 5060, ryzen 7, ssd 1tb, ddr5…" aria-label="Buscar ofertas"
+                autoFocus value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" />
             </div>
-            <div className="acoes-topo">
-              <button className="btn" title="Montar um PC automaticamente com as ofertas" onClick={() => setPainel({ t: "montar" })}>
+            <div className="ml-auto flex gap-2 [&_.rot]:max-md:sr-only">
+              <Button variant="outline" className={soIcone} title="Montar um PC automaticamente com as ofertas" onClick={() => setPainel({ t: "montar" })}>
                 <Ic n="montar" /><span className="rot">Montar</span>
-              </button>
-              <button className={`btn${alertas.ativo ? " on" : ""}`} title="Alertas de hardware" onClick={() => setPainel({ t: "alertas" })}>
+              </Button>
+              <Button variant={alertas.ativo ? "default" : "outline"} className={soIcone} title="Alertas de hardware" onClick={() => setPainel({ t: "alertas" })}>
                 <Ic n="sino" /><span className="rot">Alertas</span>
-              </button>
-              <button className="btn" title="Canais do Telegram" onClick={() => setPainel({ t: "canais" })}>
+              </Button>
+              <Button variant="outline" className={soIcone} title="Canais do Telegram" onClick={() => setPainel({ t: "canais" })}>
                 <Ic n="antena" /><span className="rot">Canais</span>
-              </button>
-              <button className="btn" id="btnpc" title="Meu PC" onClick={() => setGaveta(true)}>
-                <Ic n="pc" /><span className="rot">Meu PC</span><span className="q t-pop" key={pc.length}>{pc.length}</span>
-              </button>
+              </Button>
+              <Button variant="outline" title="Meu PC" onClick={() => setGaveta(true)}>
+                <Ic n="pc" /><span className="rot">Meu PC</span><Contador key={pc.length} n={pc.length} />
+              </Button>
               {usuario?.admin && (
-                <Link className="btn" href="/admin" title="Painel de admin: contas e uso dos planos grátis">
+                <Link className={cn(buttonVariants({ variant: "outline" }), soIcone, "no-underline")} href="/admin"
+                  title="Painel de admin: contas e uso dos planos grátis">
                   <Ic n="escudo" /><span className="rot">Admin</span>
                 </Link>
               )}
               {usuario ? (
-                <button className="btn ico" title={`Sair (${usuario.nome} · ${usuario.email})`} aria-label="Sair" onClick={onSair}><Ic n="sair" /></button>
+                <Button variant="outline" size="icon" title={`Sair (${usuario.nome} · ${usuario.email})`} aria-label="Sair" onClick={onSair}>
+                  <Ic n="sair" />
+                </Button>
               ) : (
-                <button className="btn" title="Entrar ou criar conta" onClick={() => setPainel({ t: "login" })}>
+                <Button variant="outline" className={soIcone} title="Entrar ou criar conta" onClick={() => setPainel({ t: "login" })}>
                   <Ic n="entrar" /><span className="rot">Entrar</span>
-                </button>
+                </Button>
               )}
             </div>
           </div>
-          <div className="abas" role="tablist">
-            <button className={`aba${aba === "hardware" ? " on" : ""}`} role="tab" aria-selected={aba === "hardware"} onClick={() => mudarAba("hardware")}>
-              Hardware {aba === "hardware" && novos > 0 && <span className="q">{novos}</span>}
-            </button>
-            <button className={`aba${aba === "tudo" ? " on" : ""}`} role="tab" aria-selected={aba === "tudo"} onClick={() => mudarAba("tudo")}>
-              Todas as ofertas
-            </button>
-            <button className={`aba${emCupons ? " on" : ""}`} role="tab" aria-selected={emCupons} onClick={() => mudarAba("cupons")}>
-              <Ic n="cupom" />Cupons
-            </button>
-            <span id="info" aria-live="polite">
+          <div className="mt-2 flex items-end gap-2">
+            <Tabs value={aba} onValueChange={(v) => mudarAba(v as Aba)}>
+              <TabsList variant="line">
+                {([["hardware", "Hardware"], ["tudo", "Todas as ofertas"], ["cupons", "Cupons"]] as const).map(([v, rotulo]) => (
+                  <TabsTrigger key={v} value={v}>
+                    {v === "cupons" && <Ic n="cupom" />}{rotulo}
+                    {v === "hardware" && aba === "hardware" && novos > 0 && <Contador n={novos} />}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            <span className="ml-auto pb-2 text-xs text-muted-foreground max-md:hidden" aria-live="polite">
               {contagem}
               {novos > 0 && ` · ${novos} novas desde sua última visita`}
               {filtros?.ultima_oferta && ` · última coletada ${quando(filtros.ultima_oferta)}`}
             </span>
           </div>
         </div>
-        <div style={{ borderTop: "1px solid var(--line)" }}>
-          <div className="wrap">
+        <div className="border-t">
+          <div className="px-4 md:px-6">
             {aba === "tudo" && (
-              <div className="chips">
+              <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
                 {todasCats.map((c) => (
-                  <button key={c.v} className={`chip${c.v === categoria ? " on" : ""}`} onClick={() => setCategoria(c.v)}>
-                    {c.v || "Tudo"}<small>{c.n}</small>
-                  </button>
+                  <Button key={c.v} variant={c.v === categoria ? "default" : "outline"} size="sm" className="shrink-0 rounded-full" onClick={() => setCategoria(c.v)}>
+                    {c.v || "Tudo"}<span className="opacity-70">{c.n}</span>
+                  </Button>
                 ))}
               </div>
             )}
-            <div className="filtros-mob">
-              <button className={`btn${nFiltros ? " on" : ""}`} aria-expanded={verFiltros} aria-controls="barra-filtros"
+            <div className="flex items-center gap-2 py-4 md:hidden">
+              <Button variant={nFiltros > 0 ? "default" : "outline"} aria-expanded={verFiltros} aria-controls="barra-filtros"
                 onClick={() => setVerFiltros((v) => !v)}>
-                <Ic n="filtro" />Filtros{nFiltros > 0 && <span className="q">{nFiltros}</span>}
-              </button>
-              <span className="sub">{contagem}{novos > 0 && ` · ${novos} novas`}</span>
+                <Ic n="filtro" />Filtros{nFiltros > 0 && <Contador n={nFiltros} />}
+              </Button>
+              <span className="ml-auto text-right text-xs text-muted-foreground">{contagem}{novos > 0 && ` · ${novos} novas`}</span>
             </div>
-            <div className={`barra${verFiltros ? " aberta" : ""}`} id="barra-filtros">
-              <select className="campo" aria-label="Loja" value={loja} onChange={(e) => setLoja(e.target.value)}>
-                <option value="">Todas as lojas</option>
-                {filtros?.loja.map((o) => <option key={o.v} value={o.v}>{o.v} ({o.n})</option>)}
-              </select>
-              <select className="campo" aria-label="Canal" value={canal} onChange={(e) => setCanal(e.target.value)}>
-                <option value="">Todos os canais</option>
-                {filtros?.canal.map((o) => <option key={o.v} value={o.v}>{o.v} ({o.n})</option>)}
-              </select>
-              <span className="sep" />
+            <div id="barra-filtros"
+              className={cn("grid grid-cols-2 gap-2 pb-4 md:flex md:flex-wrap md:items-center md:py-4", !verFiltros && "max-md:hidden")}>
+              <NativeSelect className="max-md:w-full" aria-label="Loja" value={loja} onChange={(e) => setLoja(e.target.value)}>
+                <NativeSelectOption value="">Todas as lojas</NativeSelectOption>
+                {filtros?.loja.map((o) => <NativeSelectOption key={o.v} value={o.v}>{o.v} ({o.n})</NativeSelectOption>)}
+              </NativeSelect>
+              <NativeSelect className="max-md:w-full" aria-label="Canal" value={canal} onChange={(e) => setCanal(e.target.value)}>
+                <NativeSelectOption value="">Todos os canais</NativeSelectOption>
+                {filtros?.canal.map((o) => <NativeSelectOption key={o.v} value={o.v}>{o.v} ({o.n})</NativeSelectOption>)}
+              </NativeSelect>
+              <Separator orientation="vertical" className="mx-1 h-5 max-md:hidden" />
               {!emCupons && (
-                <div className="faixa">
-                  <input className="campo num" type="number" placeholder="R$ mín" min={0} aria-label="Preço mínimo" value={min} onChange={(e) => setMin(e.target.value)} />
+                <div className="col-span-2 flex items-center gap-2 text-muted-foreground">
+                  <Input className="tabular-nums max-md:flex-1 md:w-24" type="number" placeholder="R$ mín" min={0} aria-label="Preço mínimo"
+                    value={min} onChange={(e) => setMin(e.target.value)} />
                   <span>–</span>
-                  <input className="campo num" type="number" placeholder="R$ máx" min={0} aria-label="Preço máximo" value={max} onChange={(e) => setMax(e.target.value)} />
+                  <Input className="tabular-nums max-md:flex-1 md:w-24" type="number" placeholder="R$ máx" min={0} aria-label="Preço máximo"
+                    value={max} onChange={(e) => setMax(e.target.value)} />
                 </div>
               )}
-              <select className="campo" aria-label="Período" value={dias} onChange={(e) => setDias(e.target.value)}>
-                <option value="1">Últimas 24h</option><option value="3">Últimos 3 dias</option>
-                <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="">Últimos 60 dias</option>
-              </select>
+              <NativeSelect className="max-md:w-full" aria-label="Período" value={dias} onChange={(e) => setDias(e.target.value)}>
+                <NativeSelectOption value="1">Últimas 24h</NativeSelectOption><NativeSelectOption value="3">Últimos 3 dias</NativeSelectOption>
+                <NativeSelectOption value="7">Últimos 7 dias</NativeSelectOption><NativeSelectOption value="30">Últimos 30 dias</NativeSelectOption>
+                <NativeSelectOption value="">Últimos 60 dias</NativeSelectOption>
+              </NativeSelect>
               {!emCupons && <>
-                <select className="campo" aria-label="Ordenar" value={ordem} onChange={(e) => setOrdem(e.target.value)}>
-                  <option value="">Mais recentes</option><option value="preco">Menor preço</option><option value="desconto">Maior desconto</option>
-                </select>
-                <label className="chk" id="socompat-l" title="Esconde peças que não encaixam com o que está no Meu PC">
-                  <input type="checkbox" checked={soCompat} onChange={(e) => setSoCompat(e.target.checked)} /> Só compatíveis com Meu PC
-                </label>
+                <NativeSelect className="max-md:w-full" aria-label="Ordenar" value={ordem} onChange={(e) => setOrdem(e.target.value)}>
+                  <NativeSelectOption value="">Mais recentes</NativeSelectOption><NativeSelectOption value="preco">Menor preço</NativeSelectOption>
+                  <NativeSelectOption value="desconto">Maior desconto</NativeSelectOption>
+                </NativeSelect>
+                <Label className="col-span-2 py-2 md:ml-auto md:py-0" title="Esconde peças que não encaixam com o que está no Meu PC">
+                  <Checkbox checked={soCompat} onCheckedChange={setSoCompat} /> Só compatíveis com Meu PC
+                </Label>
               </>}
             </div>
           </div>
         </div>
       </header>
 
-      <main className="wrap">
+      <main className="px-4 pt-6 pb-20 md:px-6">
         {emCupons ? (
-          !cupons ? <p className="nota"><Shimmer texto="Carregando cupons…" /></p>
-            : !cupons.length ? <div id="vazio">Nenhum cupom encontrado com esses filtros.<br />Tente ampliar o período.</div>
+          !cupons ? <Carregando texto="Carregando cupons…" />
+            : !cupons.length ? <Vazio>Nenhum cupom encontrado com esses filtros.<br />Tente ampliar o período.</Vazio>
               : <CuponsLista cupons={cupons} onAbrir={abrirProduto} />
-        ) : !ofertas ? <p className="nota"><Shimmer texto="Carregando ofertas…" /></p>
+        ) : !ofertas ? <Carregando texto="Carregando ofertas…" />
           : !lista.length ? (
-            <div id="vazio">Nenhuma oferta encontrada com esses filtros.<br />Tente ampliar o período ou adicione mais canais em <b>Canais</b>.</div>
+            <Vazio>Nenhuma oferta encontrada com esses filtros.<br />Tente ampliar o período ou adicione mais canais em <b>Canais</b>.</Vazio>
           ) : aba === "hardware" ? hw.map((cat) => {
             const itens = lista.filter((o) => o.categoria === cat);
             if (!itens.length) return null;
             const nNovos = itens.filter(ehNovo).length;
             return (
-              <section key={cat} className="secao">
-                <div className="secao-topo">
-                  <h2>{cat}</h2>
-                  <span className="meta">
+              <SecaoHw key={cat}>
+                <div className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 md:flex-nowrap">
+                  <h2 className="font-heading text-lg font-semibold whitespace-nowrap">{cat}</h2>
+                  <span className="order-3 basis-full text-sm text-muted-foreground md:order-none md:basis-auto">
                     {itens.length} oferta{itens.length > 1 ? "s" : ""} · a partir de {brl(Math.min(...itens.map((o) => o.preco)))}
-                    {nNovos > 0 && <> · <b>{nNovos} nova{nNovos > 1 ? "s" : ""}</b></>}
+                    {nNovos > 0 && <> · <b className="font-medium text-foreground">{nNovos} nova{nNovos > 1 ? "s" : ""}</b></>}
                   </span>
-                  <button className="ver t-learn" onClick={() => mudarAba("tudo", cat)}>
+                  <Button variant="link" className="t-learn ml-auto px-0 dark:text-sidebar-primary" onClick={() => mudarAba("tudo", cat)}>
                     Ver todas
                     <span className="t-learn-chevron" aria-hidden="true">
                       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -419,39 +499,45 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
                         <path className="t-learn-arm t-learn-arm-bot" d="M10 8L6 12" />
                       </svg>
                     </span>
-                  </button>
+                  </Button>
                 </div>
-                <div className="linha">
+                <div className="grid snap-x snap-proximity auto-cols-[100%] grid-flow-col gap-4 overflow-x-auto px-px pt-1 pb-4 [scrollbar-width:thin] max-md:snap-mandatory max-md:[&>*]:snap-always md:auto-cols-[16rem]">
                   {itens.slice(0, 12).map((o, i) => (
                     <Cartao key={`${o.canal}/${o.msg_id}`} ordem={i} o={o} novo={ehNovo(o)} onAbrir={abrirProduto} onAddPc={addPc} />
                   ))}
                 </div>
-              </section>
+              </SecaoHw>
             );
           }) : (
-            <div className="grade">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {lista.map((o, i) => (
                 <Cartao key={`${o.canal}/${o.msg_id}`} ordem={i} o={o} novo={ehNovo(o)} comCategoria onAbrir={abrirProduto} onAddPc={addPc} />
               ))}
             </div>
           )}
+        {aba === "tudo" && total && total.paginas > 1 && !!ofertas?.length && (
+          <Paginas atual={Math.min(pagina, total.paginas)} total={total.paginas} onIr={irParaPagina} />
+        )}
       </main>
 
+      {/* o painel só aparece quando o código dele e o do conteúdo chegaram (sem modal vazio piscando) */}
       {painel && (
-        <Painel tipo="modal" onFechar={fechar} largo={painel.t === "canais" || painel.t === "produto"} estreito={painel.t === "login"}>
+        <Suspense fallback={null}>
+        <Painel key={painel.t === "produto" ? `p/${painel.o.canal}/${painel.o.msg_id}` : painel.t} tipo="modal" onFechar={fecharModal}
+          largura={painel.t === "canais" || painel.t === "produto" ? "largo" : painel.t === "login" ? "estreito" : "normal"}>
           {painel.t === "login" && (
-            <Login modal={{ motivo: painel.motivo, onFechar: fechar }} onEntrou={() => onEntrou(painel.depois ?? null)} />
+            <Login modal={{ motivo: painel.motivo }} onEntrou={() => onEntrou(painel.depois ?? null)} />
           )}
-          {painel.t === "produto" && <ProdutoModal key={`${painel.o.canal}/${painel.o.msg_id}`} o={painel.o} pc={pc} onAddPc={addPc} onFechar={fechar} />}
+          {painel.t === "produto" && <ProdutoModal o={painel.o} pc={pc} onAddPc={addPc} />}
           {painel.t === "alertas" && (
-            <AlertasPainel hw={hw} alertas={alertas} logado={logado} exemplo={lista.find((o) => hw.includes(o.categoria))} onFechar={fechar}
+            <AlertasPainel hw={hw} alertas={alertas} logado={logado} exemplo={lista.find((o) => hw.includes(o.categoria))}
               onSalvar={(a) => {
                 setAlertas(a);
                 salvar({ alertas: a });
               }} />
           )}
           {painel.t === "montar" && (
-            <MontadorPainel inicial={prefs.montador} onPrefs={(f) => mudarPrefs({ montador: f })} onFechar={fechar}
+            <MontadorPainel inicial={prefs.montador} onPrefs={(f) => mudarPrefs({ montador: f })}
               onUsar={(itens) => {
                 mudarPc(itens.map(itemPC));
                 setPainel(null);
@@ -459,20 +545,69 @@ function Site({ usuario, dados, reabrir, onEntrou, onSair }: PropsDados & { dado
               }} />
           )}
           {painel.t === "canais" && (
-            <CanaisPainel onFechar={fechar} logado={logado}
+            <CanaisPainel logado={logado}
               onPedirLogin={() => setPainel({ t: "login", motivo: "Entre ou crie uma conta para adicionar canais. As ofertas continuam abertas para todo mundo.", depois: "canais" })}
               onMudou={() => {
-              carregarFiltros().catch(() => {});
-              setRecarga((n) => n + 1);
-            }} />
+                carregarFiltros().catch(() => {});
+                setRecarga((n) => n + 1);
+              }} />
           )}
         </Painel>
+        </Suspense>
       )}
       {gaveta && (
-        <Painel tipo="gaveta" onFechar={fechar}>
-          <MeuPC pc={pc} logado={logado} onMudar={mudarPc} prefsTroca={prefs.troca} onPrefsTroca={(t) => mudarPrefs({ troca: t })} onFechar={fechar} />
+        <Suspense fallback={null}>
+        <Painel tipo="gaveta" onFechar={fecharGaveta}>
+          <MeuPC pc={pc} logado={logado} onMudar={mudarPc} prefsTroca={prefs.troca} onPrefsTroca={(t) => mudarPrefs({ troca: t })} />
         </Painel>
+        </Suspense>
       )}
     </>
   );
+}
+
+/** Número dentro de um botão ou aba (peças no Meu PC, ofertas novas, filtros ligados). */
+function Contador({ n }: { n: number }) {
+  const animar = useEntrada();
+  return <Badge variant="secondary" className={cn(animar && "t-pop", "tabular-nums")}>{n}</Badge>;
+}
+
+/** Navegação entre as páginas da aba "Todas as ofertas" (Pagination do shadcn). */
+function Paginas({ atual, total, onIr }: { atual: number; total: number; onIr: (n: number) => void }) {
+  // links de verdade (abrem em outra aba com o botão do meio); o clique normal só troca a página aqui
+  const ir = (n: number) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (n >= 1 && n <= total && n !== atual) onIr(n);
+  };
+  return (
+    <Pagination className="mt-8">
+      <PaginationContent>
+        <PaginationItem>
+          <PaginationPrevious href={`?pagina=${atual - 1}`} text="Anterior" aria-label="Página anterior" onClick={ir(atual - 1)}
+            aria-disabled={atual === 1} className={cn(atual === 1 && "pointer-events-none opacity-50")} />
+        </PaginationItem>
+        {paginasVisiveis(atual, total).map((n, i) => (
+          <PaginationItem key={n === "…" ? `r${i}` : n}>
+            {n === "…" ? <PaginationEllipsis /> : (
+              <PaginationLink href={`?pagina=${n}`} isActive={n === atual} aria-label={`Página ${n}`} onClick={ir(n)}>{n}</PaginationLink>
+            )}
+          </PaginationItem>
+        ))}
+        <PaginationItem>
+          <PaginationNext href={`?pagina=${atual + 1}`} text="Próxima" aria-label="Próxima página" onClick={ir(atual + 1)}
+            aria-disabled={atual === total} className={cn(atual === total && "pointer-events-none opacity-50")} />
+        </PaginationItem>
+      </PaginationContent>
+    </Pagination>
+  );
+}
+
+/** Bloco de uma categoria na aba Hardware. */
+function SecaoHw({ children }: { children: ReactNode }) {
+  const animar = useEntrada();
+  return <section className={cn("mb-8", animar && "t-surgir")}>{children}</section>;
+}
+
+function Vazio({ children }: { children: ReactNode }) {
+  return <div className="py-20 text-center text-sm text-muted-foreground">{children}</div>;
 }

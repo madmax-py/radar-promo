@@ -110,3 +110,23 @@ export async function api<T = unknown>(url: string, init?: RequestInit & { json?
   const corpo = await r.json().catch(() => ({ ok: false, erro: `Erro ${r.status}` }));
   return corpo as T;
 }
+
+/**
+ * Números de página para mostrar na navegação: a primeira, a última e as vizinhas da atual,
+ * com "…" nos buracos. Ex.: atual 6 de 20 → 1 … 5 6 7 … 20.
+ */
+export function paginasVisiveis(atual: number, total: number): (number | "…")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const meio = [atual - 1, atual, atual + 1].filter((n) => n > 1 && n < total);
+  // perto das pontas, mostra mais vizinhas para a lista não encolher
+  if (atual <= 3) meio.push(2, 3, 4);
+  if (atual >= total - 2) meio.push(total - 3, total - 2, total - 1);
+  const nums = [...new Set([1, ...meio, total])].sort((a, b) => a - b);
+  const saida: (number | "…")[] = [];
+  for (const n of nums) {
+    const anterior = saida[saida.length - 1];
+    if (typeof anterior === "number" && n - anterior > 1) saida.push(n - anterior === 2 ? anterior + 1 : "…");
+    saida.push(n);
+  }
+  return saida;
+}

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // gerado pelo `cn build` (next.config)
+    "src/lib/cn-tables.ts",
   ]),
 ]);
 

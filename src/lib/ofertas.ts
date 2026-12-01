@@ -23,7 +23,16 @@ export function lerPc(bruto: unknown): ItemPC[] {
 
 const escaparLike = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 
-export async function buscarOfertas(a: URLSearchParams) {
+/** Página pedida (a partir de 1) e quantas por página → página válida, total de páginas e o OFFSET. */
+export function paginacao(pedida: unknown, porPagina: number, total: number) {
+  const paginas = Math.max(1, Math.ceil(total / porPagina));
+  const n = Math.floor(Number(pedida));
+  const pagina = Math.min(Math.max(Number.isFinite(n) ? n : 1, 1), paginas);
+  return { pagina, paginas, offset: (pagina - 1) * porPagina };
+}
+
+/** WHERE e ORDER BY a partir dos filtros da tela (busca, categoria, loja, canal, preço, período, ordem). */
+function filtrosDaBusca(a: URLSearchParams) {
   const where = ["o.preco IS NOT NULL"];
   const params: unknown[] = [];
   const p = (v: unknown) => {
@@ -48,21 +57,31 @@ export async function buscarOfertas(a: URLSearchParams) {
   if (dias > 0) where.push(`o.data >= now() - make_interval(days => ${p(dias)})`);
   const ordem = ({ preco: "o.preco ASC", desconto: "(o.preco_antigo - o.preco) DESC NULLS LAST" } as Record<string, string>)[
     a.get("ordem") ?? ""] ?? "o.data DESC";
-  const limite = Math.min(parseInt(a.get("limite") ?? "120", 10) || 120, 500);
+  return { where: where.join(" AND "), params, ordem };
+}
 
+type Filtros = ReturnType<typeof filtrosDaBusca>;
+
+async function linhasDaBusca(f: Filtros, limite: number, offset = 0) {
+  // LIMIT e OFFSET vão numa cópia dos parâmetros: a contagem usa a lista sem eles
+  const params = [...f.params, limite, offset];
   // histórico = ofertas guardadas + resumo das que já passaram do prazo (LEAST ignora o NULL de quem não tem resumo)
-  const linhas = await query<LinhaOferta & { menor_historico: number; vezes: number }>(
+  return query<LinhaOferta & { menor_historico: number; vezes: number }>(
     `SELECT ${COLUNAS},
             LEAST((SELECT MIN(preco) FROM ofertas h WHERE h.chave = o.chave),
                   (SELECT MIN(preco) FROM historico_precos r WHERE r.chave = o.chave)) AS menor_historico,
             (SELECT COUNT(*)::int FROM ofertas h WHERE h.chave = o.chave)
               + COALESCE((SELECT SUM(vezes)::int FROM historico_precos r WHERE r.chave = o.chave), 0) AS vezes
-     FROM ofertas o WHERE ${where.join(" AND ")}
-     ORDER BY ${ordem} LIMIT ${p(limite)}`,
+     FROM ofertas o WHERE ${f.where}
+     ORDER BY ${f.ordem} LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params,
   );
+}
+
+/** Parcelado, specs e compatibilidade com o Meu PC; com `so_compat`, tira o que não encaixa. */
+function prepararOfertas(linhas: Awaited<ReturnType<typeof linhasDaBusca>>, a: URLSearchParams) {
   const pc = lerPc(a.get("pc"));
-  let saida = linhas.map((r) => {
+  const saida = linhas.map((r) => {
     const [parc, estimado] = estimarParcelado(r.preco, r.forma_pagamento, r.loja, r.preco_parcelado);
     return {
       ...comTag(r),
@@ -73,8 +92,32 @@ export async function buscarOfertas(a: URLSearchParams) {
       compat: pc.length ? nivelCom(pc, { titulo: r.titulo ?? "", categoria: r.categoria ?? "" }) : null,
     };
   });
-  if (pc.length && a.get("so_compat")) saida = saida.filter((r) => r.compat !== "erro");
-  return saida;
+  return pc.length && a.get("so_compat") ? saida.filter((r) => r.compat !== "erro") : saida;
+}
+
+export async function buscarOfertas(a: URLSearchParams) {
+  const limite = Math.min(parseInt(a.get("limite") ?? "120", 10) || 120, 500);
+  return prepararOfertas(await linhasDaBusca(filtrosDaBusca(a), limite), a);
+}
+
+export const POR_PAGINA = 24;
+
+/**
+ * Uma página da busca ("Todas as ofertas"), com o total para navegar entre as páginas.
+ * O banco pula as páginas anteriores (OFFSET). Com "só compatíveis" o filtro é feito aqui, depois da consulta:
+ * aí a busca traz até 500 ofertas, filtra e corta a página.
+ */
+export async function buscarPaginaOfertas(a: URLSearchParams) {
+  const f = filtrosDaBusca(a);
+  if (lerPc(a.get("pc")).length && a.get("so_compat")) {
+    const todas = prepararOfertas(await linhasDaBusca(f, 500), a);
+    const pg = paginacao(a.get("pagina"), POR_PAGINA, todas.length);
+    return { ofertas: todas.slice(pg.offset, pg.offset + POR_PAGINA), total: todas.length, ...pg };
+  }
+  const [{ total }] = await query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM ofertas o WHERE ${f.where}`, f.params);
+  const pg = paginacao(a.get("pagina"), POR_PAGINA, total);
+  const ofertas = total ? prepararOfertas(await linhasDaBusca(f, POR_PAGINA, pg.offset), a) : [];
+  return { ofertas, total, ...pg };
 }
 
 /**

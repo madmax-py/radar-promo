@@ -1,6 +1,8 @@
 import { aberto } from "@/lib/api";
-import { buscarOfertas } from "@/lib/ofertas";
+import { buscarOfertas, buscarPaginaOfertas } from "@/lib/ofertas";
 
+/** Lista de ofertas; com `pagina`, devolve só aquela página e o total ({ ofertas, total, pagina, paginas }). */
 export const GET = aberto(async (req) => {
-  return Response.json(await buscarOfertas(new URL(req.url).searchParams));
+  const a = new URL(req.url).searchParams;
+  return Response.json(a.has("pagina") ? await buscarPaginaOfertas(a) : await buscarOfertas(a));
 }, { limite: [60, 60] });

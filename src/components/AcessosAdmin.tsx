@@ -1,7 +1,12 @@
 "use client";
 /** Seção "Acessos" do painel de admin: visitantes por dia, de onde vêm e os últimos IPs. */
+import { Badge } from "@/components/ui/badge";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { AcessoDia, AcessoRecente, Contagem30, ResumoAcessos } from "@/lib/acessos";
+import { cn } from "@/lib/utils";
+import { Atencao, Barra, CaixaTabela, CardNum, Cards, Num, Secao, Sub } from "./AdminUi";
 import { Ic } from "./Icones";
+import { Nota } from "./Pecas";
 import { quando } from "./util";
 
 const n = (v: number) => v.toLocaleString("pt-BR");
@@ -41,14 +46,17 @@ const diaCurto = (d: string, hoje: string) => {
   return new Date(a, m - 1, dd).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
 };
 
+const apagado = "text-muted-foreground";
+const ruim = "font-medium text-destructive";
+
 function Totais({ t }: { t: Omit<AcessoDia, "dia"> }) {
   return (
     <>
-      <p className="adm-num num">{n(t.visitantes)} <small>visitante{t.visitantes === 1 ? "" : "s"} (IPs)</small></p>
-      <p className="adm-sub">
+      <Num>{n(t.visitantes)} <small>visitante{t.visitantes === 1 ? "" : "s"} (IPs)</small></Num>
+      <Sub>
         {n(t.visitas)} visita{t.visitas === 1 ? "" : "s"} · {n(t.requisicoes)} chamadas à API · {n(t.contas)} conta{t.contas === 1 ? "" : "s"} logada{t.contas === 1 ? "" : "s"}
-      </p>
-      {t.bloqueios > 0 && <p className="adm-sub adm-atencao"><Ic n="aviso" /> {n(t.bloqueios)} bloqueio{t.bloqueios === 1 ? "" : "s"} pelo limite por IP</p>}
+      </Sub>
+      {t.bloqueios > 0 && <Atencao>{n(t.bloqueios)} bloqueio{t.bloqueios === 1 ? "" : "s"} pelo limite por IP</Atencao>}
     </>
   );
 }
@@ -56,14 +64,16 @@ function Totais({ t }: { t: Omit<AcessoDia, "dia"> }) {
 function Lista({ titulo, itens, rotulo }: { titulo: string; itens: Contagem30[]; rotulo: (v: string) => string }) {
   return (
     <div>
-      <h4 className="adm-mini">{titulo}</h4>
+      <h4 className="mb-2 text-sm font-medium">{titulo}</h4>
       {itens.length ? (
-        <ul className="adm-lista">
+        <ul className="flex flex-col gap-1 text-sm">
           {itens.map((x) => (
-            <li key={x.v}><span title={x.v}>{rotulo(x.v)}</span><b className="num">{n(x.ips)}</b></li>
+            <li key={x.v} className="flex justify-between gap-2">
+              <span className="truncate text-muted-foreground" title={x.v}>{rotulo(x.v)}</span><b className="tabular-nums">{n(x.ips)}</b>
+            </li>
           ))}
         </ul>
-      ) : <p className="adm-sub">Nada ainda.</p>}
+      ) : <Sub>Nada ainda.</Sub>}
     </div>
   );
 }
@@ -71,94 +81,87 @@ function Lista({ titulo, itens, rotulo }: { titulo: string; itens: Contagem30[];
 export function Acessos({ a }: { a: ResumoAcessos }) {
   if (!a.ok) {
     return (
-      <section className="adm-secao">
-        <h2>Acessos</h2>
-        <p className="cmsg aviso"><Ic n="aviso" />{a.erro}</p>
-      </section>
+      <Secao titulo="Acessos">
+        <p className="flex items-center gap-2 text-sm"><Ic n="aviso" className="text-warning" />{a.erro}</p>
+      </Secao>
     );
   }
   const hoje = a.dias.find((d) => d.dia === a.hoje) ?? { visitantes: 0, contas: 0, visitas: 0, requisicoes: 0, bloqueios: 0 };
   const maxDia = Math.max(1, ...a.dias.map((d) => d.visitantes));
   return (
-    <section className="adm-secao">
-      <h2>Acessos <small className="adm-cont">guardados por 90 dias · visitante = IP distinto</small></h2>
-      <div className="adm-cards">
-        <article className="adm-card">
-          <h3>Hoje</h3>
-          <Totais t={hoje} />
-        </article>
-        <article className="adm-card">
-          <h3>Últimos 7 dias</h3>
-          <Totais t={a.semana} />
-        </article>
-        <article className="adm-card adm-origens">
-          <h3>De onde vêm (30 dias)</h3>
-          <div className="adm-duas">
+    <Secao titulo="Acessos" extra="guardados por 90 dias · visitante = IP distinto">
+      <Cards>
+        <CardNum titulo="Hoje"><Totais t={hoje} /></CardNum>
+        <CardNum titulo="Últimos 7 dias"><Totais t={a.semana} /></CardNum>
+        <CardNum titulo="De onde vêm (30 dias)">
+          <div className="grid grid-cols-2 gap-4">
             <Lista titulo="Sites" itens={a.origens} rotulo={(v) => v} />
             <Lista titulo="Países" itens={a.paises} rotulo={(v) => pais(v) ?? v} />
           </div>
-          <p className="adm-sub">Número de visitantes (IPs). Sem site = acesso direto, favorito ou app.</p>
-        </article>
-      </div>
+          <Sub>Número de visitantes (IPs). Sem site = acesso direto, favorito ou app.</Sub>
+        </CardNum>
+      </Cards>
 
-      <div className="adm-tabela-caixa">
-        <table className="adm-tabela">
-          <thead>
-            <tr><th>Dia</th><th className="adm-col-barra">Visitantes</th><th className="dir">Contas</th><th className="dir">Visitas</th><th className="dir">Chamadas</th><th className="dir">Bloqueios</th></tr>
-          </thead>
-          <tbody>
-            {a.dias.length ? a.dias.map((d) => (
-              <tr key={d.dia}>
-                <td className="num">{diaCurto(d.dia, a.hoje)}</td>
-                <td className="adm-col-barra">
-                  <div className="adm-dia"><b className="num">{n(d.visitantes)}</b>
-                    <div className="adm-barra"><span style={{ width: `${(d.visitantes / maxDia) * 100}%` }} /></div>
-                  </div>
-                </td>
-                <td className="dir num">{n(d.contas)}</td>
-                <td className="dir num">{n(d.visitas)}</td>
-                <td className="dir num">{n(d.requisicoes)}</td>
-                <td className={`dir num${d.bloqueios ? " adm-ruim" : ""}`}>{n(d.bloqueios)}</td>
-              </tr>
-            )) : <tr><td colSpan={6} className="adm-email">Nenhum acesso registrado ainda.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <CaixaTabela>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Dia</TableHead><TableHead className="w-1/3 min-w-32">Visitantes</TableHead><TableHead className="text-right">Contas</TableHead>
+            <TableHead className="text-right">Visitas</TableHead><TableHead className="text-right">Chamadas</TableHead><TableHead className="text-right">Bloqueios</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {a.dias.length ? a.dias.map((d) => (
+            <TableRow key={d.dia}>
+              <TableCell className="tabular-nums">{diaCurto(d.dia, a.hoje)}</TableCell>
+              <TableCell>
+                <div className="flex items-center gap-2"><b className="min-w-10 font-medium tabular-nums">{n(d.visitantes)}</b>
+                  <Barra frac={d.visitantes / maxDia} cor="grafico" />
+                </div>
+              </TableCell>
+              <TableCell className="text-right tabular-nums">{n(d.contas)}</TableCell>
+              <TableCell className="text-right tabular-nums">{n(d.visitas)}</TableCell>
+              <TableCell className="text-right tabular-nums">{n(d.requisicoes)}</TableCell>
+              <TableCell className={cn("text-right tabular-nums", d.bloqueios > 0 && ruim)}>{n(d.bloqueios)}</TableCell>
+            </TableRow>
+          )) : <TableRow><TableCell colSpan={6} className={apagado}>Nenhum acesso registrado ainda.</TableCell></TableRow>}
+        </TableBody>
+      </CaixaTabela>
 
-      <h3 className="adm-sub-titulo">Últimos acessos</h3>
-      <div className="adm-tabela-caixa">
-        <table className="adm-tabela">
-          <thead>
-            <tr>
-              <th>Último</th><th>IP</th><th>Quem</th><th>Local</th><th>Navegador</th>
-              <th className="dir">Visitas</th><th className="dir">Chamadas</th><th className="dir">Bloq.</th><th>Mais usado</th><th>Veio de</th>
-            </tr>
-          </thead>
-          <tbody>
-            {a.recentes.length ? a.recentes.map((x) => {
-              const nav = navegador(x.user_agent);
-              return (
-                <tr key={`${x.dia}/${x.ip}/${x.usuario_id}`}>
-                  <td className="num" title={`${new Date(x.primeiro).toLocaleString("pt-BR")} até ${new Date(x.ultimo).toLocaleString("pt-BR")}`}>{quando(x.ultimo)}</td>
-                  <td><code>{x.ip}</code></td>
-                  <td>{x.usuario_id ? (x.usuario_nome ?? <span className="adm-email">conta excluída</span>) : <span className="adm-email">visitante</span>}</td>
-                  <td>{local(x)}</td>
-                  <td title={x.user_agent ?? undefined}>{nav.robo ? <span className="spec">robô · {nav.txt}</span> : nav.txt}</td>
-                  <td className="dir num">{n(x.visitas)}</td>
-                  <td className="dir num">{n(x.requisicoes)}</td>
-                  <td className={`dir num${x.bloqueios ? " adm-ruim" : ""}`}>{n(x.bloqueios)}</td>
-                  <td className="adm-email">{maisUsadas(x.rotas)}</td>
-                  <td className="adm-email adm-origem" title={x.origem ?? undefined}>{x.origem ?? "—"}</td>
-                </tr>
-              );
-            }) : <tr><td colSpan={10} className="adm-email">Nenhum acesso registrado ainda.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      <p className="nota">
+      <h3 className="mt-8 mb-4 font-heading text-base font-medium">Últimos acessos</h3>
+      <CaixaTabela>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Último</TableHead><TableHead>IP</TableHead><TableHead>Quem</TableHead><TableHead>Local</TableHead><TableHead>Navegador</TableHead>
+            <TableHead className="text-right">Visitas</TableHead><TableHead className="text-right">Chamadas</TableHead><TableHead className="text-right">Bloq.</TableHead>
+            <TableHead>Mais usado</TableHead><TableHead>Veio de</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {a.recentes.length ? a.recentes.map((x) => {
+            const nav = navegador(x.user_agent);
+            return (
+              <TableRow key={`${x.dia}/${x.ip}/${x.usuario_id}`}>
+                <TableCell className="tabular-nums" title={`${new Date(x.primeiro).toLocaleString("pt-BR")} até ${new Date(x.ultimo).toLocaleString("pt-BR")}`}>{quando(x.ultimo)}</TableCell>
+                <TableCell><code>{x.ip}</code></TableCell>
+                <TableCell>{x.usuario_id ? (x.usuario_nome ?? <span className={apagado}>conta excluída</span>) : <span className={apagado}>visitante</span>}</TableCell>
+                <TableCell>{local(x)}</TableCell>
+                <TableCell title={x.user_agent ?? undefined}>
+                  {nav.robo ? <Badge variant="outline">robô · {nav.txt}</Badge> : nav.txt}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{n(x.visitas)}</TableCell>
+                <TableCell className="text-right tabular-nums">{n(x.requisicoes)}</TableCell>
+                <TableCell className={cn("text-right tabular-nums", x.bloqueios > 0 && ruim)}>{n(x.bloqueios)}</TableCell>
+                <TableCell className={apagado}>{maisUsadas(x.rotas)}</TableCell>
+                <TableCell className={cn(apagado, "max-w-56 truncate")} title={x.origem ?? undefined}>{x.origem ?? "—"}</TableCell>
+              </TableRow>
+            );
+          }) : <TableRow><TableCell colSpan={10} className={apagado}>Nenhum acesso registrado ainda.</TableCell></TableRow>}
+        </TableBody>
+      </CaixaTabela>
+      <Nota>
         Uma linha por dia, IP e conta. Local e país vêm da geolocalização do Vercel (só em produção). O limite por IP
         conta por instância do servidor, então é uma trava contra abuso, não um número exato.
-      </p>
-    </section>
+      </Nota>
+    </Secao>
   );
 }
