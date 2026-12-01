@@ -43,7 +43,7 @@ export function AdminPainel() {
   return eu === undefined ? <Carregando tela />
     : eu === null ? <Login onEntrou={conferir} />
       : !eu.admin ? (
-        <TelaCheia titulo="Radar de Promoções" descricao={`Esta página é só para administradores. Você entrou como ${eu.nome}.`}>
+        <TelaCheia titulo="Radar Promo" descricao={`Esta página é só para administradores. Você entrou como ${eu.nome}.`}>
           <Link className={cn(buttonVariants({ size: "lg" }), "w-full no-underline")} href="/">Voltar para as ofertas</Link>
         </TelaCheia>
       ) : <Painel eu={eu} />;
@@ -82,7 +82,7 @@ function Painel({ eu }: { eu: Usuario }) {
       <header className="border-b bg-background">
         <div className="flex items-center gap-4 px-4 py-4 md:px-6">
           <h1 className="flex items-center gap-2 font-heading text-base font-semibold whitespace-nowrap">
-            <Ic n="radar" className="size-5 text-primary dark:text-sidebar-primary" /><span className="max-sm:sr-only">Radar de Promoções</span>
+            <Ic n="radar" className="size-5 text-primary dark:text-sidebar-primary" /><span className="max-sm:sr-only">Radar Promo</span>
             <Badge variant="secondary"><Ic n="escudo" />Admin</Badge>
           </h1>
           <div className="ml-auto flex gap-2 [&_.rot]:max-md:sr-only">

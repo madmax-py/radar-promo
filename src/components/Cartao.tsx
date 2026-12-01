@@ -5,8 +5,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { Ic } from "./Icones";
-import { CompatTag, CupomBtn, LinkCanal, ParcTxt, Specs, useConfirmacao, useEntrada } from "./Pecas";
-import { brl, FORMA, lk, nomeCanal, quando, type Oferta } from "./util";
+import { CAIXA_FOTO, CompatTag, CupomBtn, Foto, LinkCanal, ParcTxt, Quando, Specs, useConfirmacao, useEntrada } from "./Pecas";
+import { brl, FORMA, lk, nomeCanal, type Oferta } from "./util";
 
 interface Props {
   o: Oferta;
@@ -43,10 +43,8 @@ export function Cartao({ o, novo, comCategoria, onAbrir, onAddPc, ordem = 0 }: P
       {/* celular: foto à esquerda; telas maiores: foto em cima */}
       <CardContent className="grid flex-1 grid-cols-[6rem_minmax(0,1fr)] items-start gap-3 md:flex md:flex-col">
         <button type="button" aria-label={`Ver detalhes: ${o.titulo}`} onClick={() => onAbrir(o)}
-          className={cn("relative aspect-square w-full cursor-zoom-in rounded-lg bg-white bg-contain bg-center bg-no-repeat outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:aspect-video",
-            !o.imagem && "grid place-items-center bg-muted text-muted-foreground")}
-          style={o.imagem ? { backgroundImage: `url("${o.imagem}")` } : undefined}>
-          {!o.imagem && <Ic n="caixa" className="size-6" />}
+          className={cn(CAIXA_FOTO, "aspect-square w-full cursor-zoom-in rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:aspect-video")}>
+          <Foto src={o.imagem} />
           {(novo || menor) && (
             <div className="absolute top-1 left-1 flex flex-wrap gap-1">
               {novo && <Badge className={cn(animar && "t-pop")}>Novo</Badge>}
@@ -68,7 +66,7 @@ export function Cartao({ o, novo, comCategoria, onAbrir, onAddPc, ordem = 0 }: P
           {temExtra && <div className="flex flex-wrap items-center gap-1"><CompatTag n={o.compat} />{o.cupom && <CupomBtn cupom={o.cupom} />}</div>}
           <Specs specs={o.specs} />
           <div className="mt-auto text-xs text-muted-foreground">
-            {o.loja && <><b className="font-medium text-foreground">{o.loja}</b> · </>}{nomeCanal(o.canal)} · {quando(o.data)}<LinkCanal o={o} />
+            {o.loja && <><b className="font-medium text-foreground">{o.loja}</b> · </>}{nomeCanal(o.canal)} · <Quando iso={o.data} /><LinkCanal o={o} />
           </div>
         </div>
       </CardContent>

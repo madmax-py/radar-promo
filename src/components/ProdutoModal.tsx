@@ -8,7 +8,7 @@ import type { Resultado } from "@/lib/compat";
 import { cn } from "@/lib/utils";
 import { Preco, SeloMenor } from "./Cartao";
 import { Ic } from "./Icones";
-import { Carregando, CompatTag, CupomBtn, LinkCanal, MsgErro, MsgsCompat, Nota, ParcTxt, Specs, useConfirmacao } from "./Pecas";
+import { CAIXA_FOTO, Carregando, CompatTag, CupomBtn, Foto, LinkCanal, MsgErro, MsgsCompat, Nota, ParcTxt, Specs, useConfirmacao } from "./Pecas";
 import { PainelCorpo, PainelTopo } from "./Painel";
 import { api, brl, ehAmazonApi, lk, nomeCanal, paraCompat, quando, type ItemPC, type Oferta } from "./util";
 
@@ -99,10 +99,8 @@ export function ProdutoModal({ o: inicial, pc, onAddPc }: Props) {
       <PainelTopo descricao={o.categoria}>{o.titulo}</PainelTopo>
       <PainelCorpo>
       <div className="grid items-start gap-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-        <div className={cn("relative aspect-video rounded-xl border bg-white bg-contain bg-center bg-no-repeat md:aspect-square",
-          !o.imagem && "grid place-items-center bg-muted text-muted-foreground")}
-          style={o.imagem ? { backgroundImage: `url("${o.imagem}")` } : undefined}>
-          {!o.imagem && <Ic n="caixa" className="size-10" />}
+        <div className={cn(CAIXA_FOTO, "aspect-video rounded-xl border md:aspect-square")}>
+          <Foto src={o.imagem} icone="size-10" />
           {ehMenor && <div className="absolute top-2 left-2"><SeloMenor /></div>}
         </div>
         <div className="flex min-w-0 flex-col gap-4">

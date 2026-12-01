@@ -81,7 +81,7 @@ export function Login({ onEntrou, modal }: Props) {
       </>
     );
   }
-  return <TelaCheia titulo="Radar de Promoções" descricao={descricao}>{form}</TelaCheia>;
+  return <TelaCheia titulo="Radar Promo" descricao={descricao}>{form}</TelaCheia>;
 }
 
 /** Caixa no meio da tela (login e "só para administradores"). */
