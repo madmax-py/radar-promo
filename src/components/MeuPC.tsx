@@ -1,8 +1,15 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { Resultado } from "@/lib/compat";
+import { cn } from "@/lib/utils";
 import { Ic } from "./Icones";
-import { CompatTag, CupomBtn, Fechar, Miniatura, MsgsCompat, ParcTxt, Shimmer, Specs } from "./Pecas";
+import { Carregando, CatPeca, CompatTag, CupomBtn, LinhaPeca, MsgErro, MsgsCompat, Nota, ParcTxt, Selo, Specs, TituloPeca, Valor, ValorSub } from "./Pecas";
+import { PainelCorpo, PainelTopo } from "./Painel";
 import { api, brl, DICA_EST, itemPC, lk, paraCompat, PC_CATS, quando, type ItemPC, type Oferta, type Prefs } from "./util";
 
 const ORD = { erro: 0, aviso: 1, info: 2, ok: 3 } as const;
@@ -14,11 +21,10 @@ interface Props {
   onMudar: (l: ItemPC[]) => void;
   prefsTroca?: Prefs["troca"];
   onPrefsTroca: (p: NonNullable<Prefs["troca"]>) => void;
-  onFechar: () => void;
 }
 
 /** Gaveta do Meu PC. Dentro dela, "Trocar" abre a lista de ofertas da mesma categoria. */
-export function MeuPC({ pc, logado, onMudar, prefsTroca, onPrefsTroca, onFechar }: Props) {
+export function MeuPC({ pc, logado, onMudar, prefsTroca, onPrefsTroca }: Props) {
   const [troca, setTroca] = useState<number | null>(null);
   const ordenado = useMemo(() => [...pc].sort((a, b) => PC_CATS.indexOf(a.categoria) - PC_CATS.indexOf(b.categoria)), [pc]);
 
@@ -45,17 +51,14 @@ export function MeuPC({ pc, logado, onMudar, prefsTroca, onPrefsTroca, onFechar 
           setTroca(null);
         }}
         onVoltar={() => setTroca(null)}
-        onFechar={onFechar}
       />
     );
   }
-  return (
-    <Lista l={ordenado} logado={logado} onTrocar={setTroca} onRemover={(i) => onMudar(ordenado.filter((_, k) => k !== i))} onFechar={onFechar} />
-  );
+  return <Lista l={ordenado} logado={logado} onTrocar={setTroca} onRemover={(i) => onMudar(ordenado.filter((_, k) => k !== i))} />;
 }
 
-function Lista({ l, logado, onTrocar, onRemover, onFechar }: {
-  l: ItemPC[]; logado: boolean; onTrocar: (i: number) => void; onRemover: (i: number) => void; onFechar: () => void;
+function Lista({ l, logado, onTrocar, onRemover }: {
+  l: ItemPC[]; logado: boolean; onTrocar: (i: number) => void; onRemover: (i: number) => void;
 }) {
   const [cp, setCp] = useState<{ resultado: Resultado[]; specs: string[][] }>({ resultado: [], specs: [] });
   const chave = JSON.stringify(paraCompat(l));
@@ -81,30 +84,33 @@ function Lista({ l, logado, onTrocar, onRemover, onFechar }: {
 
   return (
     <>
-      <div className="p-topo"><h2><Ic n="pc" />Meu PC</h2><Fechar onClick={onFechar} /></div>
+      <PainelTopo icone="pc">Meu PC</PainelTopo>
+      <PainelCorpo>
       {l.length ? l.map((x, i) => (
-        <div key={i} className={`pc-item ${pior(i)}`}>
-          <Miniatura imagem={x.imagem} />
-          <div className="info">
-            <span className="cat">{x.categoria}{x.loja ? " · " + x.loja : ""}</span>
-            {x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer">{x.titulo}</a> : x.titulo}
-            {x.cupom && <div className="linha-tags"><CupomBtn cupom={x.cupom} dica="Esse preço precisa do cupom. Clique para copiar" /></div>}
+        <LinhaPeca key={i} imagem={x.imagem} tom={pior(i)}
+          info={<>
+            <CatPeca>{x.categoria}{x.loja ? " · " + x.loja : ""}</CatPeca>
+            <TituloPeca href={x.link}>{x.titulo}</TituloPeca>
+            {x.cupom && <div className="flex flex-wrap items-center gap-1"><CupomBtn cupom={x.cupom} dica="Esse preço precisa do cupom. Clique para copiar" /></div>}
             <Specs specs={cp.specs[i]} />
-          </div>
-          <div className="v">
-            <b>{brl(x.preco)}</b>
-            {x.preco_parcelado != null && x.preco_parcelado !== x.preco && <span className="sub"><ParcTxt o={x} /></span>}
-          </div>
-          <div className="acts">
-            <button className="btn sm" title="Escolher outra oferta para esta peça" onClick={() => onTrocar(i)}><Ic n="trocar" />Trocar</button>
-            <button className="btn sm ico" title="Remover" aria-label="Remover" onClick={() => onRemover(i)}><Ic n="x" /></button>
-          </div>
+          </>}
+          valor={<>
+            <Valor>{brl(x.preco)}</Valor>
+            {x.preco_parcelado != null && x.preco_parcelado !== x.preco && <ValorSub><ParcTxt o={x} /></ValorSub>}
+          </>}
+          acoes={<>
+            <Button variant="outline" size="sm" title="Escolher outra oferta para esta peça" onClick={() => onTrocar(i)}>
+              <Ic n="trocar" />Trocar
+            </Button>
+            <Button variant="outline" size="icon-sm" title="Remover" aria-label="Remover" onClick={() => onRemover(i)}><Ic n="x" /></Button>
+          </>} />
+      )) : <Nota>Use “+ PC” nas ofertas, ou o botão Montar, para montar seu computador aqui.</Nota>}
+      <div className="mt-4 flex flex-col gap-1 tabular-nums">
+        <div className="flex items-baseline justify-between text-xl font-semibold">
+          <span>Total à vista/Pix</span><span>{brl(l.reduce((a, x) => a + (x.preco || 0), 0))}</span>
         </div>
-      )) : <p className="nota">Use “+ PC” nas ofertas, ou o botão Montar, para montar seu computador aqui.</p>}
-      <div className="resumo">
-        <div className="lin grande"><span>Total à vista/Pix</span><span>{brl(l.reduce((a, x) => a + (x.preco || 0), 0))}</span></div>
         {l.length > 0 && (
-          <div className="lin media">
+          <div className="flex items-baseline justify-between text-base font-medium text-muted-foreground">
             <span>No cartão</span>
             <span title={estimado ? `Parte dos valores é estimada. ${DICA_EST}` : undefined}>
               {estimado ? "≈ " : ""}{brl(l.reduce((a, x) => a + (x.preco_parcelado ?? x.preco ?? 0), 0))}
@@ -112,22 +118,26 @@ function Lista({ l, logado, onTrocar, onRemover, onFechar }: {
           </div>
         )}
       </div>
-      {faltam.length
-        ? <div className="faltam"><Ic n="info" /><span>Ainda falta: {faltam.join(", ")}</span></div>
-        : <div className="faltam ok"><Ic n="ok" /><span>Todas as peças principais escolhidas.</span></div>}
+      <div className={cn("mt-4 flex items-start gap-2 text-sm [&>svg]:mt-0.5", faltam.length ? "text-muted-foreground" : "text-success")}>
+        {faltam.length
+          ? <><Ic n="info" /><span>Ainda falta: {faltam.join(", ")}</span></>
+          : <><Ic n="ok" /><span>Todas as peças principais escolhidas.</span></>}
+      </div>
       {(l.length >= 2 || res.length > 0) && (
-        <div className="compat">
-          <h3>Compatibilidade{" "}
-            {nErr ? <span className="tag c-erro"><Ic n="erro" />{nErr} problema{nErr > 1 ? "s" : ""}</span>
-              : nAv ? <span className="tag c-aviso"><Ic n="aviso" />{nAv} ponto{nAv > 1 ? "s" : ""} de atenção</span>
-                : <span className="tag c-ok"><Ic n="ok" />tudo certo até aqui</span>}
+        <div className="mt-6 border-t pt-4 t-entrar">
+          <h3 className="mb-2 flex items-center gap-2 font-heading text-base font-medium">
+            Compatibilidade
+            {nErr ? <Selo tom="erro" icone="erro">{nErr} problema{nErr > 1 ? "s" : ""}</Selo>
+              : nAv ? <Selo tom="aviso" icone="aviso">{nAv} ponto{nAv > 1 ? "s" : ""} de atenção</Selo>
+                : <Selo tom="ok" icone="ok">tudo certo até aqui</Selo>}
           </h3>
           <MsgsCompat lista={res} />
-          <p className="nota">Verificação automática pelo título dos anúncios. É uma ajuda, não garantia: confira as especificações antes de comprar.</p>
+          <Nota>Verificação automática pelo título dos anúncios. É uma ajuda, não garantia: confira as especificações antes de comprar.</Nota>
         </div>
       )}
-      <p className="nota">Confira sempre o preço no link antes de comprar. Ofertas expiram rápido.
-        {logado ? " O Meu PC fica salvo na sua conta." : " O Meu PC fica salvo neste navegador; ao entrar na sua conta, ele vai junto."}</p>
+      <Nota>Confira sempre o preço no link antes de comprar. Ofertas expiram rápido.
+        {logado ? " O Meu PC fica salvo na sua conta." : " O Meu PC fica salvo neste navegador; ao entrar na sua conta, ele vai junto."}</Nota>
+      </PainelCorpo>
     </>
   );
 }
@@ -139,10 +149,9 @@ interface PropsTroca {
   onPrefs: (p: NonNullable<Prefs["troca"]>) => void;
   onEscolher: (o: Oferta) => void;
   onVoltar: () => void;
-  onFechar: () => void;
 }
 
-function Troca({ atual, resto, prefs, onPrefs, onEscolher, onVoltar, onFechar }: PropsTroca) {
+function Troca({ atual, resto, prefs, onPrefs, onEscolher, onVoltar }: PropsTroca) {
   const [q, setQ] = useState("");
   const [qAtrasado, setQAtrasado] = useState("");
   const [lista, setLista] = useState<Oferta[] | null>(null);
@@ -178,40 +187,47 @@ function Troca({ atual, resto, prefs, onPrefs, onEscolher, onVoltar, onFechar }:
 
   return (
     <>
-      <div className="p-topo">
-        <button className="btn sm ico" title="Voltar ao Meu PC" aria-label="Voltar ao Meu PC" onClick={onVoltar}><Ic n="esq" /></button>
-        <h2>Trocar {atual.categoria.toLowerCase()}</h2><Fechar onClick={onFechar} />
+      <PainelTopo antes={
+        <Button variant="outline" size="icon-sm" title="Voltar ao Meu PC" aria-label="Voltar ao Meu PC" onClick={onVoltar}>
+          <Ic n="esq" />
+        </Button>
+      }>Trocar {atual.categoria.toLowerCase()}</PainelTopo>
+      <PainelCorpo>
+      <div className="rounded-lg border bg-muted px-3 py-2 text-sm text-muted-foreground">
+        Atual: {atual.titulo} · <b className="font-medium text-foreground">{brl(atual.preco)}</b>{atual.loja ? " · " + atual.loja : ""}
       </div>
-      <div className="tr-atual">Atual: {atual.titulo} · <b>{brl(atual.preco)}</b>{atual.loja ? " · " + atual.loja : ""}</div>
-      <div className="tr-filtros">
-        <input className="campo" type="search" placeholder="Filtrar: 5060, b550, 750w, kingston…" aria-label="Filtrar ofertas"
-          value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="campo" aria-label="Período" value={prefs.dias} onChange={(e) => onPrefs({ ...prefs, dias: e.target.value })}>
-          {[["7", "7 dias"], ["15", "15 dias"], ["30", "30 dias"], ["", "60 dias"]].map(([v, n]) => <option key={v} value={v}>{n}</option>)}
-        </select>
-        <label className="chk" title="Esconde o que não encaixa com as outras peças do Meu PC">
-          <input type="checkbox" checked={prefs.compat} onChange={(e) => onPrefs({ ...prefs, compat: e.target.checked })} /> Só compatíveis
-        </label>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Input className="basis-full md:flex-1 md:basis-auto" type="search"
+          placeholder="Filtrar: 5060, b550, 750w, kingston…" aria-label="Filtrar ofertas" value={q} onChange={(e) => setQ(e.target.value)} />
+        <NativeSelect className="max-md:flex-1" aria-label="Período" value={prefs.dias}
+          onChange={(e) => onPrefs({ ...prefs, dias: e.target.value })}>
+          {[["7", "7 dias"], ["15", "15 dias"], ["30", "30 dias"], ["", "60 dias"]].map(([v, n]) => <NativeSelectOption key={v} value={v}>{n}</NativeSelectOption>)}
+        </NativeSelect>
+        <Label title="Esconde o que não encaixa com as outras peças do Meu PC">
+          <Checkbox checked={prefs.compat} onCheckedChange={(v) => onPrefs({ ...prefs, compat: v })} /> Só compatíveis
+        </Label>
       </div>
-      <p className="nota" style={{ margin: 0 }}>Mais barato no cartão primeiro · uma oferta por produto.</p>
+      <Nota className="mt-2">Mais barato no cartão primeiro · uma oferta por produto.</Nota>
       <div>
-        {erro ? <p className="mt-erro">Não consegui falar com o servidor.</p>
-          : !lista ? <p className="nota"><Shimmer texto="Carregando…" /></p>
-            : !lista.length ? <p className="nota">Nenhuma oferta encontrada. Tente um período maior ou desmarque &quot;Só compatíveis&quot;.</p>
+        {erro ? <MsgErro>Não consegui falar com o servidor.</MsgErro>
+          : !lista ? <Carregando />
+            : !lista.length ? <Nota>Nenhuma oferta encontrada. Tente um período maior ou desmarque &quot;Só compatíveis&quot;.</Nota>
               : lista.map((o) => (
-                <div key={`${o.canal}/${o.msg_id}`} className="pc-item">
-                  <Miniatura imagem={o.imagem} />
-                  <div className="info">
-                    <span className="cat">{o.loja ? o.loja + " · " : ""}{quando(o.data)}</span>
-                    <a href={lk(o)} target="_blank" rel="noopener noreferrer">{o.titulo}</a>
-                    {(o.compat || o.cupom) && <div className="linha-tags"><CompatTag n={o.compat} curto />{o.cupom && <CupomBtn cupom={o.cupom} />}</div>}
+                <LinhaPeca key={`${o.canal}/${o.msg_id}`} imagem={o.imagem}
+                  info={<>
+                    <CatPeca>{o.loja ? o.loja + " · " : ""}{quando(o.data)}</CatPeca>
+                    <TituloPeca href={lk(o)}>{o.titulo}</TituloPeca>
+                    {(o.compat || o.cupom) && <div className="flex flex-wrap items-center gap-1"><CompatTag n={o.compat} curto />{o.cupom && <CupomBtn cupom={o.cupom} />}</div>}
                     <Specs specs={o.specs} />
-                  </div>
-                  <div className="v"><b>{brl(o.preco)}</b><span className="sub"><ParcTxt o={o} /></span></div>
-                  <div className="acts"><button className="btn sm pri" onClick={() => onEscolher(o)}>Escolher</button></div>
-                </div>
+                  </>}
+                  valor={<>
+                    <Valor>{brl(o.preco)}</Valor>
+                    <ValorSub><ParcTxt o={o} /></ValorSub>
+                  </>}
+                  acoes={<Button size="sm" onClick={() => onEscolher(o)}>Escolher</Button>} />
               ))}
       </div>
+      </PainelCorpo>
     </>
   );
 }

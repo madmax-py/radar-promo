@@ -1,33 +1,14 @@
 "use client";
 import { useState } from "react";
-import { Ic } from "./Icones";
-import { Fechar } from "./Pecas";
-import { brl, lk, nomeCanal, type Alertas, type Oferta } from "./util";
-
-export function alertasPadrao(hw: string[]): Alertas {
-  return { ativo: false, cats: Object.fromEntries(hw.map((c) => [c, { on: true, max: "" }])), palavras: "" };
-}
-
-export function passaFiltro(alertas: Alertas, o: Oferta) {
-  const c = alertas.cats[o.categoria];
-  if (!c?.on) return false;
-  if (c.max && o.preco > +c.max) return false;
-  const pal = alertas.palavras.toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
-  const t = (o.titulo || "").toLowerCase();
-  return !pal.length || pal.some((p) => t.includes(p));
-}
-
-export function notificar(o: Pick<Oferta, "preco" | "categoria" | "titulo" | "canal"> & Partial<Oferta>) {
-  const n = new Notification(`${brl(o.preco)} · ${o.categoria}`, {
-    body: `${o.titulo}${o.cupom ? `\nCupom: ${o.cupom}` : ""}\n${o.loja || ""} · ${nomeCanal(o.canal)}`,
-    icon: o.imagem || undefined,
-    tag: `${o.canal}/${o.msg_id ?? 0}`,
-  });
-  n.onclick = () => {
-    if (o.link) open(lk({ link: o.link, link_direto: o.link_direto }), "_blank", "noopener");
-    n.close();
-  };
-}
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Nota } from "./Pecas";
+import { PainelCorpo, PainelTopo } from "./Painel";
+import { notificar } from "./alertas";
+import type { Alertas, Oferta } from "./util";
 
 const permissao = () => ("Notification" in window ? Notification.permission : "indisponível");
 
@@ -37,10 +18,9 @@ interface Props {
   alertas: Alertas;
   exemplo?: Oferta;
   onSalvar: (a: Alertas) => void;
-  onFechar: () => void;
 }
 
-export function AlertasPainel({ logado, hw, alertas, exemplo, onSalvar, onFechar }: Props) {
+export function AlertasPainel({ logado, hw, alertas, exemplo, onSalvar }: Props) {
   const [rasc, setRasc] = useState<Alertas>(() => ({
     ...alertas,
     cats: Object.fromEntries(hw.map((c) => [c, alertas.cats[c] ?? { on: true, max: "" }])),
@@ -63,31 +43,37 @@ export function AlertasPainel({ logado, hw, alertas, exemplo, onSalvar, onFechar
 
   return (
     <>
-      <div className="p-topo"><h2><Ic n="sino" />Alertas de hardware</h2><Fechar onClick={onFechar} /></div>
-      <p className="desc">
+      <PainelTopo icone="sino" descricao={<>
         Quando o coletor trouxer uma oferta nova destas categorias, o navegador mostra uma notificação.
         Funciona enquanto esta aba estiver aberta (pode ficar minimizada).
         {logado ? " As escolhas ficam salvas na sua conta." : " As escolhas ficam salvas neste navegador; entre na sua conta para levá-las junto."}
-      </p>
-      {hw.map((c) => (
-        <label key={c} className="al-linha">
-          <input type="checkbox" checked={!!rasc.cats[c]?.on} onChange={(e) => mudarCat(c, "on", e.target.checked)} /> {c}
-          <input className="campo num" type="number" min={0} placeholder="preço máx. R$" value={rasc.cats[c]?.max ?? ""}
-            onChange={(e) => mudarCat(c, "max", e.target.value)} />
-        </label>
-      ))}
-      <div className="al-linha">Só se tiver:
-        <input className="campo" type="text" placeholder="ex.: 5060, ddr5, 5700x (vazio = qualquer)" value={rasc.palavras}
-          onChange={(e) => setRasc({ ...rasc, palavras: e.target.value })} />
-      </div>
-      <div className="al-botoes">
-        <button className="btn pri" onClick={() => salvar(true)}>{alertas.ativo ? "Salvar" : "Ativar alertas"}</button>
-        {alertas.ativo && <button className="btn" onClick={() => salvar(false)}>Desativar</button>}
-        <button className="btn" onClick={testar}>Testar</button>
-        <span className="nota">
-          Permissão: {perm === "granted" ? "liberada" : perm === "denied" ? "bloqueada (libere no cadeado da barra de endereço)" : perm}
-        </span>
-      </div>
+      </>}>Alertas de hardware</PainelTopo>
+      <PainelCorpo>
+        <div className="divide-y">
+          {hw.map((c) => (
+            <div key={c} className="flex items-center gap-4 py-2">
+              <Label className="flex-1 py-1">
+                <Checkbox checked={!!rasc.cats[c]?.on} onCheckedChange={(v) => mudarCat(c, "on", v)} /> {c}
+              </Label>
+              <Input className="w-32 tabular-nums" type="number" min={0} placeholder="preço máx. R$" aria-label={"Preço máximo: " + c}
+                value={rasc.cats[c]?.max ?? ""} onChange={(e) => mudarCat(c, "max", e.target.value)} />
+            </div>
+          ))}
+          <div className="flex items-center gap-4 py-2">
+            <Label htmlFor="al-palavras" className="whitespace-nowrap">Só se tiver:</Label>
+            <Input id="al-palavras" className="flex-1" type="text" placeholder="ex.: 5060, ddr5, 5700x (vazio = qualquer)" value={rasc.palavras}
+              onChange={(e) => setRasc({ ...rasc, palavras: e.target.value })} />
+          </div>
+        </div>
+        <Nota>
+          Permissão do navegador: {perm === "granted" ? "liberada" : perm === "denied" ? "bloqueada (libere no cadeado da barra de endereço)" : perm}
+        </Nota>
+      </PainelCorpo>
+      <DialogFooter>
+        <Button variant="outline" onClick={testar}>Testar</Button>
+        {alertas.ativo && <Button variant="outline" onClick={() => salvar(false)}>Desativar</Button>}
+        <Button onClick={() => salvar(true)}>{alertas.ativo ? "Salvar" : "Ativar alertas"}</Button>
+      </DialogFooter>
     </>
   );
 }

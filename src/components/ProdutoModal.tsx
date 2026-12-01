@@ -1,10 +1,16 @@
 "use client";
 /** Modal do produto: oferta em destaque, post original, onde mais apareceu (histórico) e compatibilidade com o Meu PC. */
 import { useEffect, useState, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Resultado } from "@/lib/compat";
+import { cn } from "@/lib/utils";
+import { Preco, SeloMenor } from "./Cartao";
 import { Ic } from "./Icones";
-import { CompatTag, CupomBtn, Fechar, LinkCanal, MsgsCompat, ParcTxt, Shimmer, Specs, useConfirmacao } from "./Pecas";
-import { api, brl, ehAmazonApi, FORMA, lk, nomeCanal, paraCompat, quando, type ItemPC, type Oferta } from "./util";
+import { Carregando, CompatTag, CupomBtn, LinkCanal, MsgErro, MsgsCompat, Nota, ParcTxt, Specs, useConfirmacao } from "./Pecas";
+import { PainelCorpo, PainelTopo } from "./Painel";
+import { api, brl, ehAmazonApi, lk, nomeCanal, paraCompat, quando, type ItemPC, type Oferta } from "./util";
 
 interface Detalhe {
   ok: boolean;
@@ -15,7 +21,7 @@ interface Detalhe {
 }
 
 function Grafico({ h }: { h: Oferta[] }) {
-  if (h.length < 2) return <p className="nota">Só apareceu uma vez até agora. O gráfico aparece quando o produto for postado de novo.</p>;
+  if (h.length < 2) return <Nota>Só apareceu uma vez até agora. O gráfico aparece quando o produto for postado de novo.</Nota>;
   const W = 620, H = 180, P = 40, PE = 132; // PE: espaço à esquerda para os rótulos de preço (cabe a fonte maior do celular)
   const ps = h.map((x) => x.preco);
   const lo = Math.min(...ps), hi = Math.max(...ps);
@@ -25,12 +31,12 @@ function Grafico({ h }: { h: Oferta[] }) {
   const Y = (v: number) => (hi === lo ? H / 2 : H - P / 1.5 - ((v - lo) / (hi - lo)) * (H - P * 1.5));
   const pts = h.map((x) => `${X(x.data).toFixed(1)},${Y(x.preco).toFixed(1)}`).join(" ");
   return (
-    <svg className="graf" viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Gráfico do preço ao longo do tempo">
-      <line x1={PE - 6} x2={W - P / 2} y1={Y(hi)} y2={Y(hi)} stroke="var(--line)" strokeDasharray="3 4" />
-      <line x1={PE - 6} x2={W - P / 2} y1={Y(lo)} y2={Y(lo)} stroke="var(--line)" strokeDasharray="3 4" />
-      <polyline className="pd-linha" points={pts} fill="none" stroke="var(--acc)" strokeWidth="2" strokeLinejoin="round" pathLength={1} />
+    <svg className="overflow-visible [&_text]:fill-muted-foreground [&_text]:text-xs max-md:[&_text]:text-xl" viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Gráfico do preço ao longo do tempo">
+      <line x1={PE - 6} x2={W - P / 2} y1={Y(hi)} y2={Y(hi)} stroke="var(--border)" strokeDasharray="3 4" />
+      <line x1={PE - 6} x2={W - P / 2} y1={Y(lo)} y2={Y(lo)} stroke="var(--border)" strokeDasharray="3 4" />
+      <polyline className="pd-linha" points={pts} fill="none" stroke="var(--chart-2)" strokeWidth="2" strokeLinejoin="round" pathLength={1} />
       {h.map((x, i) => (
-        <circle key={i} cx={X(x.data)} cy={Y(x.preco)} r="3.5" fill="var(--acc)"><title>{`${brl(x.preco)} · ${x.loja ?? ""} · ${quando(x.data)}`}</title></circle>
+        <circle key={i} cx={X(x.data)} cy={Y(x.preco)} r="3.5" fill="var(--chart-2)"><title>{`${brl(x.preco)} · ${x.loja ?? ""} · ${quando(x.data)}`}</title></circle>
       ))}
       <text x={PE - 14} y={Y(hi) + 4} textAnchor="end">{brl(hi)}</text>
       {hi !== lo && <text x={PE - 14} y={Y(lo) + 4} textAnchor="end">{brl(lo)}</text>}
@@ -48,17 +54,16 @@ function TextoPost({ texto }: { texto: string }) {
     ultimo = m.index + m[0].length;
   }
   partes.push(texto.slice(ultimo));
-  return <div className="pd-post">{partes}</div>;
+  return <div className="max-h-80 overflow-auto rounded-lg border bg-muted p-4 text-sm leading-relaxed break-words whitespace-pre-wrap">{partes}</div>;
 }
 
 interface Props {
   o: Oferta;
   pc: ItemPC[];
   onAddPc: (o: Oferta) => void;
-  onFechar: () => void;
 }
 
-export function ProdutoModal({ o: inicial, pc, onAddPc, onFechar }: Props) {
+export function ProdutoModal({ o: inicial, pc, onAddPc }: Props) {
   const [d, setD] = useState<Detalhe | null>(null);
   const [erro, setErro] = useState("");
   const [adicionado, confirmar] = useConfirmacao();
@@ -91,108 +96,124 @@ export function ProdutoModal({ o: inicial, pc, onAddPc, onFechar }: Props) {
 
   return (
     <>
-      <div className="p-topo">
-        <span className="cat-tag">{o.categoria}</span>
-        <Fechar onClick={onFechar} />
-      </div>
-
-      <div className="pd-topo">
-        <div className={`pd-img${o.imagem ? "" : " vazio"}`} style={o.imagem ? { backgroundImage: `url("${o.imagem}")` } : undefined}>
-          {!o.imagem && <Ic n="caixa" />}
-          {ehMenor && <div className="selos"><span className="selo min"><Ic n="desce" />Menor preço</span></div>}
+      <PainelTopo descricao={o.categoria}>{o.titulo}</PainelTopo>
+      <PainelCorpo>
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+        <div className={cn("relative aspect-video rounded-xl border bg-white bg-contain bg-center bg-no-repeat md:aspect-square",
+          !o.imagem && "grid place-items-center bg-muted text-muted-foreground")}
+          style={o.imagem ? { backgroundImage: `url("${o.imagem}")` } : undefined}>
+          {!o.imagem && <Ic n="caixa" className="size-10" />}
+          {ehMenor && <div className="absolute top-2 left-2"><SeloMenor /></div>}
         </div>
-        <div className="pd-info">
-          <h2 className="pd-titulo">{o.titulo}</h2>
-          <div className="preco-bloco">
-            <div className="preco pd-preco">
-              {brl(o.preco)}
-              {o.forma_pagamento && <small>{FORMA[o.forma_pagamento]}</small>}
-              {o.preco_antigo ? <s>{brl(o.preco_antigo)}</s> : null}
-            </div>
-            {o.preco_parcelado != null && o.preco_parcelado !== o.preco && <div className="parc">ou <ParcTxt o={o} /></div>}
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <Preco o={o} className="text-3xl" />
+            {o.preco_parcelado != null && o.preco_parcelado !== o.preco && <div className="text-xs text-muted-foreground tabular-nums">ou <ParcTxt o={o} /></div>}
             {o.preco_antigo ? (
-              <div className="parc pd-desconto">{Math.round((1 - o.preco / o.preco_antigo) * 100)}% abaixo do preço “de”</div>
+              <div className="text-xs font-medium text-success">{Math.round((1 - o.preco / o.preco_antigo) * 100)}% abaixo do preço “de”</div>
             ) : null}
           </div>
           {(o.compat || o.cupom) && (
-            <div className="linha-extra"><CompatTag n={o.compat} />{o.cupom && <CupomBtn cupom={o.cupom} dica="Esse preço precisa do cupom. Clique para copiar" />}</div>
+            <div className="flex flex-wrap items-center gap-1">
+              <CompatTag n={o.compat} />{o.cupom && <CupomBtn cupom={o.cupom} dica="Esse preço precisa do cupom. Clique para copiar" />}
+            </div>
           )}
           <Specs specs={o.specs} />
-          <div className="meta">
-            {o.loja && <><b>{o.loja}</b> · </>}{nomeCanal(o.canal)} · {quando(o.data)}<LinkCanal o={o} />
+          <div className="text-sm text-muted-foreground">
+            {o.loja && <><b className="font-medium text-foreground">{o.loja}</b> · </>}{nomeCanal(o.canal)} · {quando(o.data)}<LinkCanal o={o} />
           </div>
-          <div className="pd-acoes">
-            {o.link && <a className="btn pri" href={lk(o)} target="_blank" rel="noopener noreferrer">Ver oferta na loja <Ic n="externo" /></a>}
-            <button className="btn" onClick={() => { onAddPc(o); confirmar(); }}>
+          <div className="flex flex-wrap gap-2">
+            {o.link && (
+              <a className={cn(buttonVariants(), "flex-1 no-underline")}
+                href={lk(o)} target="_blank" rel="noopener noreferrer">
+                Ver oferta na loja <Ic n="externo" />
+              </a>
+            )}
+            <Button variant="outline" onClick={() => { onAddPc(o); confirmar(); }}>
               <span className="t-icon-swap" data-state={adicionado ? "b" : "a"}>
-                <span className="t-icon" data-icon="a"><Ic n="mais" /></span>
-                <span className="t-icon" data-icon="b"><Ic n="ok" /></span>
+                <span data-icon="a"><Ic n="mais" /></span>
+                <span data-icon="b"><Ic n="ok" /></span>
               </span>
               {adicionado ? "Adicionado" : "Meu PC"}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
 
-      {erro && <p className="mt-erro">{erro}</p>}
-      {!d && !erro && <p className="nota"><Shimmer texto="Carregando histórico e post original…" /></p>}
+      {erro && <MsgErro>{erro}</MsgErro>}
+      {!d && !erro && <Carregando texto="Carregando histórico e post original…" />}
 
       {d && compatRelevante && compatRelevante.length > 0 && (
-        <section className="pd-secao">
-          <h3>Com o seu Meu PC</h3>
+        <Secao titulo="Com o seu Meu PC">
           <MsgsCompat lista={compatRelevante} />
-        </section>
+        </Secao>
       )}
 
       {d && (
-        <section className="pd-secao">
-          <h3>
-            Histórico de preço
-            <span className="meta">
-              {vezes > 1 ? `apareceu ${vezes} vezes${lojas > 1 ? ` em ${lojas} lojas` : ""} · menor ${brl(menor)}` : "primeira vez"}
-            </span>
-          </h3>
+        <Secao titulo="Histórico de preço"
+          meta={vezes > 1 ? `apareceu ${vezes} vezes${lojas > 1 ? ` em ${lojas} lojas` : ""} · menor ${brl(menor)}` : "primeira vez"}>
           <Grafico h={h} />
           {h.length > 1 && (
-            <table>
-              <thead><tr><th>Quando</th><th>Loja</th><th>Canal</th><th>Cupom</th><th className="n">Preço</th></tr></thead>
-              <tbody>
+            <Table className="mt-4">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Quando</TableHead><TableHead>Loja</TableHead><TableHead className="max-md:hidden">Canal</TableHead>
+                  <TableHead>Cupom</TableHead><TableHead className="text-right">Preço</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {[...h].reverse().map((x) => {
                   const esta = x.canal === o.canal && x.msg_id === o.msg_id;
                   // resumo: msg_id 0, um por dia + canal + loja
                   const chave = x.msg_id ? `${x.canal}/${x.msg_id}` : `r/${x.canal}/${x.loja}/${x.data}`;
                   return (
-                    <tr key={chave} className={esta ? "pd-esta" : undefined}>
-                      <td>
+                    <TableRow key={chave} className={cn(esta && "bg-muted hover:bg-muted")}>
+                      <TableCell className="tabular-nums">
                         {x.msg_id ? quando(x.data) : new Date(x.data).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" })}
-                        {esta && <span className="spec pd-marca">esta</span>}
-                        {(x.vezes ?? 1) > 1 && <span className="spec" title="Posts desse dia (o preço é o menor deles)">{x.vezes}×</span>}
-                      </td>
-                      <td>{x.loja || "—"}</td><td>{nomeCanal(x.canal)}</td><td>{x.cupom || ""}</td>
-                      <td className="n">
-                        {x.preco === menor && <span className="pd-min" title="Menor preço já visto"><Ic n="desce" /></span>}
+                        {esta && <Badge className="ml-2">esta</Badge>}
+                        {(x.vezes ?? 1) > 1 && (
+                          <Badge variant="outline" className="ml-2" title="Posts desse dia (o preço é o menor deles)">{x.vezes}×</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>{x.loja || "—"}</TableCell>
+                      <TableCell className="max-md:hidden">{nomeCanal(x.canal)}</TableCell>
+                      <TableCell>{x.cupom || ""}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {x.preco === menor && <span className="mr-1 inline-flex align-middle text-success" title="Menor preço já visto"><Ic n="desce" className="size-3.5" /></span>}
                         {x.link ? <a href={lk(x)} target="_blank" rel="noopener noreferrer">{brl(x.preco)}</a> : brl(x.preco)}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
-        </section>
+        </Secao>
       )}
 
       {d && (
-        <section className="pd-secao">
-          <h3>
-            {ehAmazonApi(o.canal) ? "Dados da Amazon" : "Post original"}
-            {!ehAmazonApi(o.canal) && (
-              <a className="sub" href={`https://t.me/${o.canal}/${o.msg_id}`} target="_blank" rel="noopener noreferrer">abrir no Telegram <Ic n="externo" /></a>
-            )}
-          </h3>
+        <Secao titulo={ehAmazonApi(o.canal) ? "Dados da Amazon" : "Post original"}
+          link={ehAmazonApi(o.canal) ? undefined : (
+            <a className="ml-auto inline-flex items-center gap-1 text-sm font-normal text-muted-foreground no-underline hover:text-foreground hover:underline"
+              href={`https://t.me/${o.canal}/${o.msg_id}`} target="_blank" rel="noopener noreferrer">abrir no Telegram <Ic n="externo" className="size-3" /></a>
+          )}>
           <TextoPost texto={d.oferta.texto} />
-        </section>
+        </Secao>
       )}
+      </PainelCorpo>
     </>
+  );
+}
+
+function Secao({ titulo, meta, link, children }: { titulo: string; meta?: string; link?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="mt-6 border-t pt-6 t-entrar">
+      <h3 className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 font-heading text-base font-medium">
+        {titulo}
+        {meta && <span className="text-sm font-normal text-muted-foreground">{meta}</span>}
+        {link}
+      </h3>
+      {children}
+    </section>
   );
 }
