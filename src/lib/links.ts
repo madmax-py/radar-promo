@@ -15,7 +15,7 @@ export const HEADERS_NAVEGADOR = {
 // parâmetros de rastreio/afiliado que podem sair de qualquer link
 const RASTREIO = new RegExp(
   "^(utm_.*|tag|linkcode|ref|ref_|aff.*|aw_.*|sv\\d*|sv_.*|matt_.*|psc|gclid|fbclid|" +
-    "credential_token|sp_atk|xptdk|uls_trackid|mmp_.*|__mobile__|forceinapp)$",
+    "credential_token|sp_atk|xptdk|uls_trackid|mmp_.*|__mobile__|forceinapp|ascsubtag|btn_.*)$",
   "i",
 );
 
@@ -23,7 +23,17 @@ export const ENCURTADORES = [
   "aoferta.net", "tidd.ly", "amzn.to", "link.amazon", "pruuu.me", "s.shopee", "meli.la", "promoby.me",
   "promobit.com.br", "a.aliexpress", "bit.ly", "linksynergy", "awin1.com", "mercadolivre.com/sec",
   "mercadolivre.com.br/social",
+  // páginas intermediárias: o link da loja está dentro delas (veja produtoMeuPC e produtoNaPagina)
+  "meupc.net", "afiliadoflow.com.br",
 ];
+
+/** Parâmetros sem rastreio. */
+function semRastreio(query: string): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of new URLSearchParams(query)) if (v !== "" && !RASTREIO.test(k)) q.append(k, v);
+  const qs = q.toString();
+  return qs ? "?" + qs : "";
+}
 
 export function host(url: string): string {
   const h = urlparse(url).netloc.toLowerCase();
@@ -44,7 +54,9 @@ export function limpar(url: string, generico = false): string | null {
 
   if (h.endsWith("amazon.com.br")) {
     m = /\/(?:dp|gp\/product)\/([A-Z0-9]{10})/.exec(path);
-    return m ? `https://www.amazon.com.br/dp/${m[1]}` : null;
+    if (m) return `https://www.amazon.com.br/dp/${m[1]}`;
+    // página de promoção, busca, loja...: no destino final, fica sem a tag de quem postou (a do site entra depois)
+    return generico ? `https://www.amazon.com.br${path || "/"}${semRastreio(u.query)}` : null;
   }
   if (h.endsWith("kabum.com.br")) return path.startsWith("/produto/") ? `https://www.kabum.com.br${path}` : null;
   if (h.endsWith("pichau.com.br")) return path.length > 1 ? `https://www.pichau.com.br${path}` : null;
@@ -65,24 +77,22 @@ export function limpar(url: string, generico = false): string | null {
   }
   // outras lojas: mantém o caminho e só tira os parâmetros de rastreio
   if (generico && h && !ENCURTADORES.some((e) => (h + path).includes(e))) {
-    const q = new URLSearchParams();
-    for (const [k, v] of new URLSearchParams(u.query)) if (v !== "" && !RASTREIO.test(k)) q.append(k, v);
-    const qs = q.toString();
-    return `${u.scheme}://${u.netloc}${path}${qs ? "?" + qs : ""}`;
+    return `${u.scheme}://${u.netloc}${path}${semRastreio(u.query)}`;
   }
   return null;
 }
 
 /**
  * Põe a tag de associado do site (AMAZON_PARTNER_TAG) no link direto da Amazon, na hora de mostrar.
- * O banco guarda o link limpo, então trocar a tag não exige mexer nas ofertas. Só mexe no link de produto
- * da Amazon Brasil que ainda não tem tag: o link de afiliado de outra pessoa nunca é trocado.
+ * O banco guarda o link limpo (o coletor já tirou a tag de quem postou), então trocar a tag não exige mexer
+ * nas ofertas. Vale para produto, promoção, busca... Link que ainda tem tag (o que a Creators API devolve
+ * com a do próprio site, ou um que o coletor não conseguiu limpar) fica como está.
  */
 export function comTagAmazon(url: string | null, tag = process.env.AMAZON_PARTNER_TAG?.trim()): string | null {
   if (!url || !tag || !host(url).endsWith("amazon.com.br")) return url;
   const u = urlparse(url);
-  if (!/^\/dp\/[A-Z0-9]{10}\/?$/.test(u.path) || new URLSearchParams(u.query).has("tag")) return url;
-  return `https://www.amazon.com.br${u.path}?tag=${encodeURIComponent(tag)}`;
+  if (new URLSearchParams(u.query).has("tag")) return url;
+  return `https://www.amazon.com.br${u.path || "/"}${u.query ? `?${u.query}&` : "?"}tag=${encodeURIComponent(tag)}`;
 }
 
 /** comTagAmazon no link_direto de uma linha de oferta. */
@@ -118,6 +128,43 @@ export function produtoML(pagina: string, titulo: string): string | null {
   return nota >= 0.6 ? melhor : null;
 }
 
+/** "KaBuM!" → "kabum", "Mercado Livre" → "mercadolivre": para comparar o nome da loja com o do site/endereço. */
+const nomeLoja = (s: string | null | undefined) => semAcento(s).replace(/[^a-z0-9]/g, "");
+
+/**
+ * Página de peça do meupc.net: cada loja tem um botão "meupc.net/link/<Loja>/<id>" que redireciona para o
+ * produto. Fica o da loja da oferta; sem loja conhecida, só se a página tiver uma loja só.
+ */
+export function produtoMeuPC(pagina: string, loja: string | null): string | null {
+  const links = unicos([...pagina.matchAll(/https:\/\/meupc\.net\/link\/([^/"'\s<>]+)\/[A-Za-z0-9]+/g)].map((m) => m[0]));
+  const alvo = nomeLoja(loja);
+  if (alvo) {
+    return links.find((l) => {
+      const n = nomeLoja(decodeURIComponent(l.split("/")[4]));
+      return n && (n === alvo || n.startsWith(alvo) || alvo.startsWith(n));
+    }) ?? null;
+  }
+  return links.length === 1 ? links[0] : null;
+}
+
+/**
+ * Página intermediária de afiliado (afiliadoflow...): procura os links de produto de lojas conhecidas dentro dela.
+ * Um produto só: é ele. Mais de um: fica o da loja da oferta, se for só um.
+ */
+export function produtoNaPagina(pagina: string, loja: string | null): string | null {
+  const urls = [...desescapar(pagina).matchAll(/https?:\/\/[^\s"'<>\\]+/g)].map((m) => m[0]);
+  const produtos = unicos(urls.map((u) => limpar(u)).filter((u): u is string => !!u));
+  if (!produtos.length) {
+    // nenhum produto: aceita uma página só da Amazon (promoção, busca), que também leva a tag do site
+    const amazon = unicos(urls.filter((u) => host(u).endsWith("amazon.com.br")).map((u) => limpar(u, true)!));
+    return amazon.length === 1 ? amazon[0] : null;
+  }
+  if (produtos.length === 1) return produtos[0];
+  const alvo = nomeLoja(loja);
+  const daLoja = alvo ? produtos.filter((p) => nomeLoja(host(p)).includes(alvo)) : [];
+  return daLoja.length === 1 ? daLoja[0] : null;
+}
+
 /** O site bloqueou temporariamente por excesso de acessos. */
 export class Bloqueado extends Error {}
 
@@ -128,8 +175,13 @@ export const buscarPadrao: Buscar = async (url) => {
   return { status: r.status, url: r.url, text: await r.text() };
 };
 
-/** Link direto da loja, ou null. Lança erro de rede (para tentar depois) ou Bloqueado. */
-export async function resolver(url: string | null, titulo = "", buscar: Buscar = buscarPadrao, saltos = 0): Promise<string | null> {
+/**
+ * Link direto da loja, ou null. Lança erro de rede (para tentar depois) ou Bloqueado.
+ * A loja da oferta (quando o parser achou) escolhe o produto nas páginas que listam várias lojas.
+ */
+export async function resolver(
+  url: string | null, titulo = "", buscar: Buscar = buscarPadrao, saltos = 0, loja: string | null = null,
+): Promise<string | null> {
   if (!url) return null;
   const direto = limpar(url);
   if (direto) return direto;
@@ -147,8 +199,14 @@ export async function resolver(url: string | null, titulo = "", buscar: Buscar =
   if (h.endsWith("promobit.com.br")) {
     // página "você está sendo redirecionado... clique aqui"
     const m = /href="([^"]+)"[^>]*>\s*clique aqui/i.exec(r.text);
-    if (m) return resolver(desescapar(m[1]), titulo, buscar, saltos + 1);
+    if (m) return resolver(desescapar(m[1]), titulo, buscar, saltos + 1, loja);
   }
+  if (h.endsWith("meupc.net")) {
+    if (final.includes("/link/")) return null; // o botão da loja não redirecionou: não tem o que fazer
+    const botao = produtoMeuPC(r.text, loja);
+    return botao ? resolver(botao, titulo, buscar, saltos + 1, loja) : null;
+  }
+  if (h.endsWith("afiliadoflow.com.br")) return produtoNaPagina(r.text, loja);
   return null;
 }
 

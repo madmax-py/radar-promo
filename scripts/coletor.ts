@@ -7,10 +7,11 @@
  *   npm run coletor -- --loop 15          # fica rodando, coletando a cada 15 minutos
  *   npm run coletor -- --links-diretos    # só troca os links de afiliado que faltam pelo link direto da loja
  *   npm run coletor -- --amazon           # só busca as ofertas da Creators API da Amazon
+ *   npm run coletor -- --refazer-links    # depois de mudar links.ts: refaz os links que não tinham sido resolvidos
  */
 import { parseArgs } from "node:util";
 import { configAmazon } from "@/lib/amazon";
-import { coletarAmazon, resolverLinks, rodarColeta } from "@/lib/coletor";
+import { coletarAmazon, refazerLinks, resolverLinks, rodarColeta } from "@/lib/coletor";
 import { pool } from "@/lib/db";
 
 const { values: a } = parseArgs({
@@ -19,10 +20,16 @@ const { values: a } = parseArgs({
     loop: { type: "string", default: "0" },
     "links-diretos": { type: "boolean", default: false },
     amazon: { type: "boolean", default: false },
+    "refazer-links": { type: "boolean", default: false },
   },
 });
 
 async function main() {
+  if (a["refazer-links"]) {
+    console.log(`  ${await refazerLinks()} ofertas com link a refazer`);
+    await resolverLinks(300, console.log); // o resto fica para as próximas coletas
+    return pool().end();
+  }
   if (a.amazon) {
     if (!configAmazon()) console.log("Defina AMAZON_CLIENT_ID, AMAZON_CLIENT_SECRET e AMAZON_PARTNER_TAG (veja o .env.exemplo).");
     else await coletarAmazon(console.log);

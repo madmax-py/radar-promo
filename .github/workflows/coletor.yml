@@ -35,6 +35,21 @@ jobs:
           AMAZON_PARTNER_TAG: ${{ secrets.AMAZON_PARTNER_TAG }}
           AMAZON_BUSCAS: ${{ vars.AMAZON_BUSCAS }}
           AMAZON_DESCONTO_MINIMO: ${{ vars.AMAZON_DESCONTO_MINIMO }}
+      # Depois de mexer nas regras de links (links.ts), refaz uma vez os links que não tinham sido resolvidos.
+      - id: links
+        uses: actions/cache/restore@v4
+        with:
+          path: .links-refeitos
+          key: links-${{ hashFiles('src/lib/links.ts') }}
+      - if: steps.links.outputs.cache-hit != 'true'
+        run: npx tsx scripts/coletor.ts --refazer-links && touch .links-refeitos
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - if: steps.links.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .links-refeitos
+          key: ${{ steps.links.outputs.cache-primary-key }}
       # Depois de mexer no parser ou na banlist, corrige as ofertas que já estavam no banco.
       # Roda uma vez por versão das regras (o cache guarda a marca), e não a cada coleta:
       # reler a tabela inteira a cada 15 minutos estouraria o tráfego do plano grátis do Supabase.

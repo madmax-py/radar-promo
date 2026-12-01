@@ -88,12 +88,26 @@ export async function coletarERegistrar(canal: Canal, paginas = 5): Promise<{ no
 }
 
 /**
+ * Depois de mudar as regras de links.ts: volta para "pendente" os links que não tinham sido resolvidos
+ * (guardados iguais ao original) e os que pararam numa página intermediária (meupc.net, afiliadoflow).
+ * O resolverLinks refaz esses aos poucos nas próximas coletas. Devolve quantas ofertas voltaram.
+ */
+export async function refazerLinks(): Promise<number> {
+  const r = await query(
+    `UPDATE ofertas SET link_direto=NULL
+     WHERE link_direto = link OR link_direto ~ '^https?://(www\\.)?(meupc\\.net|afiliadoflow\\.com\\.br)/'
+     RETURNING 1`,
+  );
+  return r.length;
+}
+
+/**
  * Troca o link de afiliado pelo link direto da loja. Quando não dá, guarda o próprio link original
  * (para não tentar de novo). Erro de rede deixa para a próxima coleta.
  */
 export async function resolverLinks(limite?: number, log: (s: string) => void = () => {}) {
-  const pendentes = await query<{ link: string; titulo: string }>(
-    `SELECT link, MAX(titulo) AS titulo FROM ofertas WHERE link IS NOT NULL AND link_direto IS NULL
+  const pendentes = await query<{ link: string; titulo: string; loja: string | null }>(
+    `SELECT link, MAX(titulo) AS titulo, MAX(loja) AS loja FROM ofertas WHERE link IS NOT NULL AND link_direto IS NULL
      GROUP BY link ORDER BY MAX(data) DESC` + (limite ? " LIMIT $1" : ""),
     limite ? [limite] : [],
   );
@@ -106,7 +120,7 @@ export async function resolverLinks(limite?: number, log: (s: string) => void = 
     if (bloqueados.has(dominio)) continue;
     let direto: string | null;
     try {
-      direto = await resolver(p.link, p.titulo);
+      direto = await resolver(p.link, p.titulo, undefined, 0, p.loja);
     } catch (e) {
       if (e instanceof Bloqueado) {
         bloqueados.add(dominio); // para de insistir nesse site até a próxima coleta

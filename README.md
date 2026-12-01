@@ -66,7 +66,9 @@ npm run coletor -- --links-diretos    # só troca os links de afiliado que falta
 
 ### Tag de associado da Amazon
 
-Com `AMAZON_PARTNER_TAG` (no `.env.local` e nas variáveis de ambiente do Vercel), os links diretos da Amazon que o site mostra levam essa tag. São os links `amazon.com.br/dp/...` que o coletor limpou a partir dos posts dos canais. A tag entra na hora de mostrar, e o banco continua com o link limpo, então trocar a tag não exige mexer nas ofertas. Link que já tem tag, como o de afiliado de outra pessoa, fica como está.
+Com `AMAZON_PARTNER_TAG` (no `.env.local` e nas variáveis de ambiente do Vercel), os links diretos da Amazon que o site mostra levam essa tag. São os links `amazon.com.br/dp/...` que o coletor limpou a partir dos posts dos canais. A tag entra na hora de mostrar, e o banco continua com o link limpo, então trocar a tag não exige mexer nas ofertas. Link que já tem tag, como o da Creators API, fica como está.
+
+Para chegar ao link da Amazon, o coletor segue os encurtadores (`amzn.to` e outros) e as páginas intermediárias: o botão da loja nas páginas do meupc.net e o link dentro das páginas do afiliadoflow. A tag de quem postou sai, e a do site entra na hora de mostrar. Vale também para páginas da Amazon que não são de produto, como promoções. Quando as regras de `links.ts` mudam, o workflow roda uma vez `npm run coletor -- --refazer-links`, que refaz os links que não tinham sido resolvidos.
 
 ### Ofertas direto da Amazon
 
