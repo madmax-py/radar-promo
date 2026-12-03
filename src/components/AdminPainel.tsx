@@ -15,6 +15,7 @@ import { Acessos } from "./AcessosAdmin";
 import { Atencao, Barra, CaixaTabela, CardNum, Cards, Estado, Num, Secao, Sub, type Estado as TipoEstado } from "./AdminUi";
 import { Ic } from "./Icones";
 import { Login, TelaCheia } from "./Login";
+import { Paginas, usePaginado } from "./Paginas";
 import { Aviso, Carregando, Nota, Shimmer } from "./Pecas";
 import { api, quando } from "./util";
 
@@ -113,6 +114,7 @@ function Uso({ l, onColetou }: { l: Limites; onColetou: () => void }) {
   const { banco, conexoes, coletor } = l;
   const atrasado = coletor.minutos == null || coletor.minutos > COLETA_ATRASADA_MIN;
   const actions = l.repo ? `https://github.com/${l.repo}/actions` : null;
+  const tabelas = usePaginado(l.tabelas);
   return (
     <Secao titulo="Uso dos planos grátis">
       <Cards>
@@ -152,7 +154,7 @@ function Uso({ l, onColetou }: { l: Limites; onColetou: () => void }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {l.tabelas.map((t) => (
+          {tabelas.itens.map((t) => (
             <TableRow key={t.nome}>
               <TableCell><code>{t.nome}</code></TableCell>
               <TableCell className="text-right tabular-nums">{n(t.linhas)}</TableCell>
@@ -162,6 +164,7 @@ function Uso({ l, onColetou }: { l: Limites; onColetou: () => void }) {
           ))}
         </TableBody>
       </CaixaTabela>
+      <Paginas {...tabelas.nav} className="mt-4" />
       <Nota>
         Os planos grátis têm outros limites que só aparecem nos painéis de cada serviço: tráfego do Supabase (5 GB/mês)
         em Usage, e o uso do Vercel em Usage do projeto. Com o repositório público, o GitHub Actions não tem limite de minutos.
@@ -174,6 +177,7 @@ function Usuarios({ lista, eu, ocupado, agir }: {
   lista: UsuarioAdmin[]; eu: Usuario; ocupado: number | null; agir: (u: UsuarioAdmin, a: "admin" | "sessoes" | "excluir") => void;
 }) {
   const admins = lista.filter((u) => u.admin).length;
+  const { itens, nav } = usePaginado(lista);
   return (
     <Secao titulo="Usuários" extra={`${lista.length} ${lista.length === 1 ? "conta" : "contas"} · ${admins} admin${admins === 1 ? "" : "s"}`}>
       <CaixaTabela>
@@ -184,7 +188,7 @@ function Usuarios({ lista, eu, ocupado, agir }: {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {lista.map((u) => {
+          {itens.map((u) => {
             const souEu = u.id === eu.id;
             return (
               <TableRow key={u.id}>
@@ -221,6 +225,7 @@ function Usuarios({ lista, eu, ocupado, agir }: {
           })}
         </TableBody>
       </CaixaTabela>
+      <Paginas {...nav} className="mt-4" />
     </Secao>
   );
 }

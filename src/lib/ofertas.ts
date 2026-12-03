@@ -3,10 +3,11 @@ import { nivelCom, resumoSpecs, verificar, type ItemPC } from "./compat";
 import { query, um } from "./db";
 import { comTag } from "./links";
 import type { LinhaOferta } from "./montador";
+import { paginacao } from "./paginacao";
 import { estimarParcelado, HARDWARE } from "./parser";
 import { semAcento } from "./texto";
 
-export { HARDWARE };
+export { HARDWARE, paginacao };
 
 const COLUNAS = `o.canal, o.msg_id, o.data, o.titulo, o.preco, o.preco_antigo, o.preco_parcelado, o.parcelas,
   o.forma_pagamento, o.cupom, o.loja, o.categoria, o.link, o.link_direto, o.imagem, o.chave`;
@@ -22,14 +23,6 @@ export function lerPc(bruto: unknown): ItemPC[] {
 }
 
 const escaparLike = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
-
-/** Página pedida (a partir de 1) e quantas por página → página válida, total de páginas e o OFFSET. */
-export function paginacao(pedida: unknown, porPagina: number, total: number) {
-  const paginas = Math.max(1, Math.ceil(total / porPagina));
-  const n = Math.floor(Number(pedida));
-  const pagina = Math.min(Math.max(Number.isFinite(n) ? n : 1, 1), paginas);
-  return { pagina, paginas, offset: (pagina - 1) * porPagina };
-}
 
 /** WHERE e ORDER BY a partir dos filtros da tela (busca, categoria, loja, canal, preço, período, ordem). */
 function filtrosDaBusca(a: URLSearchParams) {

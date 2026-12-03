@@ -2,12 +2,14 @@
 /** Seção "Acessos" do painel de admin: visitantes por dia, de onde vêm e os últimos IPs. */
 import { Badge } from "@/components/ui/badge";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { AcessoDia, AcessoRecente, Contagem30, ResumoAcessos } from "@/lib/acessos";
+import { useState } from "react";
+import type { AcessoDia, AcessoRecente, Contagem30, PaginaAcessos, ResumoAcessos } from "@/lib/acessos";
 import { cn } from "@/lib/utils";
 import { Atencao, Barra, CaixaTabela, CardNum, Cards, Num, Secao, Sub } from "./AdminUi";
 import { Ic } from "./Icones";
+import { Paginas, usePaginado } from "./Paginas";
 import { Nota } from "./Pecas";
-import { quando } from "./util";
+import { api, quando } from "./util";
 
 const n = (v: number) => v.toLocaleString("pt-BR");
 const ROBO = /bot|crawl|spider|slurp|curl|wget|python|httpclient|axios|node-fetch|undici|go-http|java\/|headless|preview|scrap/i;
@@ -78,7 +80,27 @@ function Lista({ titulo, itens, rotulo }: { titulo: string; itens: Contagem30[];
   );
 }
 
+/** "Últimos acessos" vem do servidor de 20 em 20; a primeira página chega junto com o resto do painel. */
+function useRecentes(primeira: PaginaAcessos | null) {
+  // guarda de qual resumo veio a página: quando o painel recarrega, volta para a primeira
+  const [estado, setEstado] = useState({ de: primeira, pg: primeira });
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState("");
+  const pg = estado.de === primeira ? estado.pg : primeira;
+  async function ir(n: number) {
+    setCarregando(true);
+    setErro("");
+    const r = await api<PaginaAcessos & { erro?: string }>(`/api/admin/acessos?pagina=${n}`).catch(() => null);
+    setCarregando(false);
+    if (!r?.itens) return setErro(r?.erro ?? "Não consegui carregar essa página.");
+    setEstado({ de: primeira, pg: r });
+  }
+  return { pg, ir, carregando, erro };
+}
+
 export function Acessos({ a }: { a: ResumoAcessos }) {
+  const recentes = useRecentes(a.ok ? a.recentes : null);
+  const dias = usePaginado(a.ok ? a.dias : []);
   if (!a.ok) {
     return (
       <Secao titulo="Acessos">
@@ -110,7 +132,7 @@ export function Acessos({ a }: { a: ResumoAcessos }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {a.dias.length ? a.dias.map((d) => (
+          {dias.itens.length ? dias.itens.map((d) => (
             <TableRow key={d.dia}>
               <TableCell className="tabular-nums">{diaCurto(d.dia, a.hoje)}</TableCell>
               <TableCell>
@@ -126,9 +148,10 @@ export function Acessos({ a }: { a: ResumoAcessos }) {
           )) : <TableRow><TableCell colSpan={6} className={apagado}>Nenhum acesso registrado ainda.</TableCell></TableRow>}
         </TableBody>
       </CaixaTabela>
+      <Paginas {...dias.nav} className="mt-4" />
 
       <h3 className="mt-8 mb-4 font-heading text-base font-medium">Últimos acessos</h3>
-      <CaixaTabela>
+      <CaixaTabela className={cn(recentes.carregando && "opacity-60 transition-opacity")}>
         <TableHeader>
           <TableRow>
             <TableHead>Último</TableHead><TableHead>IP</TableHead><TableHead>Quem</TableHead><TableHead>Local</TableHead><TableHead>Navegador</TableHead>
@@ -137,7 +160,7 @@ export function Acessos({ a }: { a: ResumoAcessos }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {a.recentes.length ? a.recentes.map((x) => {
+          {recentes.pg?.itens.length ? recentes.pg.itens.map((x) => {
             const nav = navegador(x.user_agent);
             return (
               <TableRow key={`${x.dia}/${x.ip}/${x.usuario_id}`}>
@@ -158,6 +181,8 @@ export function Acessos({ a }: { a: ResumoAcessos }) {
           }) : <TableRow><TableCell colSpan={10} className={apagado}>Nenhum acesso registrado ainda.</TableCell></TableRow>}
         </TableBody>
       </CaixaTabela>
+      {recentes.erro && <Atencao>{recentes.erro}</Atencao>}
+      {recentes.pg && <Paginas atual={recentes.pg.pagina} total={recentes.pg.paginas} onIr={recentes.ir} className="mt-4" />}
       <Nota>
         Uma linha por dia, IP e conta. Local e país vêm da geolocalização do Vercel (só em produção). O limite por IP
         conta por instância do servidor, então é uma trava contra abuso, não um número exato.
