@@ -8,19 +8,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
-import {
-  Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious,
-} from "@/components/ui/pagination";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Usuario } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { alertasPadrao, notificar, passaFiltro } from "./alertas";
 import { Cartao } from "./Cartao";
 import { Ic } from "./Icones";
+import { Paginas } from "./Paginas";
 import { CuponsLista, type CupomTela } from "./Cupons";
 import { Carregando, marcarPaginaPronta, Quando, suspenderEntrada, useEntrada } from "./Pecas";
 import {
-  api, brl, COOKIE_ABA, HW_PADRAO, itemPC, paginasVisiveis, paraCompat, paramsOfertas,
+  api, brl, COOKIE_ABA, HW_PADRAO, itemPC, paraCompat, paramsOfertas,
   type Alertas, type Filtros, type Inicial, type ItemPC, type Oferta, type Prefs, type RespostaOfertas,
 } from "./util";
 
@@ -546,7 +544,7 @@ function Site({ usuario, dados, inicial, reabrir, onEntrou, onSair }: PropsDados
             </div>
           )}
         {aba === "tudo" && total && total.paginas > 1 && !!ofertas?.length && (
-          <Paginas atual={Math.min(pagina, total.paginas)} total={total.paginas} onIr={irParaPagina} />
+          <Paginas atual={Math.min(pagina, total.paginas)} total={total.paginas} onIr={irParaPagina} link={(n) => `?pagina=${n}`} />
         )}
       </main>
 
@@ -600,36 +598,6 @@ function Site({ usuario, dados, inicial, reabrir, onEntrou, onSair }: PropsDados
 function Contador({ n }: { n: number }) {
   const animar = useEntrada();
   return <Badge variant="secondary" className={cn(animar && "t-pop", "tabular-nums")}>{n}</Badge>;
-}
-
-/** Navegação entre as páginas da aba "Todas as ofertas". */
-function Paginas({ atual, total, onIr }: { atual: number; total: number; onIr: (n: number) => void }) {
-  // links de verdade (abrem em outra aba com o botão do meio); o clique normal só troca a página aqui
-  const ir = (n: number) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (n >= 1 && n <= total && n !== atual) onIr(n);
-  };
-  return (
-    <Pagination className="mt-8">
-      <PaginationContent>
-        <PaginationItem>
-          <PaginationPrevious href={`?pagina=${atual - 1}`} text="Anterior" aria-label="Página anterior" onClick={ir(atual - 1)}
-            aria-disabled={atual === 1} className={cn(atual === 1 && "pointer-events-none opacity-50")} />
-        </PaginationItem>
-        {paginasVisiveis(atual, total).map((n, i) => (
-          <PaginationItem key={n === "…" ? `r${i}` : n}>
-            {n === "…" ? <PaginationEllipsis /> : (
-              <PaginationLink href={`?pagina=${n}`} isActive={n === atual} aria-label={`Página ${n}`} onClick={ir(n)}>{n}</PaginationLink>
-            )}
-          </PaginationItem>
-        ))}
-        <PaginationItem>
-          <PaginationNext href={`?pagina=${atual + 1}`} text="Próxima" aria-label="Próxima página" onClick={ir(atual + 1)}
-            aria-disabled={atual === total} className={cn(atual === total && "pointer-events-none opacity-50")} />
-        </PaginationItem>
-      </PaginationContent>
-    </Pagination>
-  );
 }
 
 /** Bloco de uma categoria na aba Hardware. */

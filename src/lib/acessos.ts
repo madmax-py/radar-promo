@@ -4,6 +4,7 @@
  */
 import { after } from "next/server";
 import { query, um } from "./db";
+import { paginacao } from "./paginacao";
 
 /** Quantos dias de acessos ficam guardados. */
 export const DIAS_ACESSOS = 90;
@@ -108,8 +109,30 @@ export interface Contagem30 {
   visitas: number;
 }
 export type ResumoAcessos =
-  | { ok: true; hoje: string; semana: Omit<AcessoDia, "dia">; dias: AcessoDia[]; recentes: AcessoRecente[]; origens: Contagem30[]; paises: Contagem30[] }
+  | { ok: true; hoje: string; semana: Omit<AcessoDia, "dia">; dias: AcessoDia[]; recentes: PaginaAcessos; origens: Contagem30[]; paises: Contagem30[] }
   | { ok: false; erro: string };
+
+/** Linhas por página em "Últimos acessos". */
+export const POR_PAGINA_ACESSOS = 20;
+export interface PaginaAcessos {
+  itens: AcessoRecente[];
+  pagina: number;
+  paginas: number;
+}
+
+/** Uma página de "Últimos acessos" (a partir de 1), do mais recente para o mais antigo. */
+export async function acessosRecentes(pedida: unknown): Promise<PaginaAcessos> {
+  const { n } = (await um<{ n: number }>(`SELECT COUNT(*)::int AS n FROM acessos`))!;
+  const { pagina, paginas, offset } = paginacao(pedida, POR_PAGINA_ACESSOS, n);
+  const itens = await query<AcessoRecente>(
+    `SELECT to_char(a.dia, 'YYYY-MM-DD') AS dia, a.ip, a.usuario_id, u.nome AS usuario_nome, a.primeiro, a.ultimo,
+            a.visitas, a.requisicoes, a.bloqueios, a.rotas, a.user_agent, a.pais, a.regiao, a.cidade, a.origem
+     FROM acessos a LEFT JOIN usuarios u ON u.id = a.usuario_id
+     ORDER BY a.ultimo DESC, a.ip, a.usuario_id LIMIT $1 OFFSET $2`,
+    [POR_PAGINA_ACESSOS, offset],
+  );
+  return { itens, pagina, paginas };
+}
 
 export async function resumoAcessos(): Promise<ResumoAcessos> {
   try {
@@ -122,14 +145,9 @@ export async function resumoAcessos(): Promise<ResumoAcessos> {
       um<Omit<AcessoDia, "dia">>(`SELECT ${totais} FROM acessos WHERE dia > (now() AT TIME ZONE '${FUSO}')::date - 7`),
       query<AcessoDia>(
         `SELECT to_char(dia, 'YYYY-MM-DD') AS dia, ${totais}
-         FROM acessos WHERE dia > (now() AT TIME ZONE '${FUSO}')::date - 14 GROUP BY dia ORDER BY dia DESC`,
+         FROM acessos WHERE dia > (now() AT TIME ZONE '${FUSO}')::date - ${DIAS_ACESSOS} GROUP BY dia ORDER BY dia DESC`,
       ),
-      query<AcessoRecente>(
-        `SELECT to_char(a.dia, 'YYYY-MM-DD') AS dia, a.ip, a.usuario_id, u.nome AS usuario_nome, a.primeiro, a.ultimo,
-                a.visitas, a.requisicoes, a.bloqueios, a.rotas, a.user_agent, a.pais, a.regiao, a.cidade, a.origem
-         FROM acessos a LEFT JOIN usuarios u ON u.id = a.usuario_id
-         ORDER BY a.ultimo DESC LIMIT 60`,
-      ),
+      acessosRecentes(1),
       query<Contagem30>(
         `SELECT origem AS v, COUNT(DISTINCT ip)::int AS ips, SUM(visitas)::int AS visitas FROM acessos
          WHERE origem IS NOT NULL AND dia > (now() AT TIME ZONE '${FUSO}')::date - 30
